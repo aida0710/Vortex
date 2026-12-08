@@ -16,10 +16,6 @@
             <id>jitpack.io</id>
             <url>https://jitpack.io</url>
         </repository>
-        <repository>
-            <id>chew-m2</id>
-            <url>https://m2.chew.pro/releases</url>
-        </repository>
     </repositories>
     
     <dependencies>
@@ -27,11 +23,6 @@
             <groupId>net.dv8tion</groupId>
             <artifactId>JDA</artifactId>
             <version>6.7.0</version>
-        </dependency>
-        <dependency>
-            <groupId>pw.chew</groupId>
-            <artifactId>jda-chewtils-command</artifactId>
-            <version>2.2.1</version>
         </dependency>
         <dependency>
             <groupId>com.github.jagrosh</groupId>

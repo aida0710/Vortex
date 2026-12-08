@@ -17,12 +17,18 @@ package com.jagrosh.vortex;
 
 import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.automod.StrikeHandler;
+import com.jagrosh.vortex.commands.CommandRegistry;
+import com.jagrosh.vortex.commands.SlashCommand;
+import com.jagrosh.vortex.commands.moderation.UserActionCommand;
 import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.logging.BasicLogger;
 import com.jagrosh.vortex.logging.MessageCache;
 import com.jagrosh.vortex.logging.ModLogger;
+import com.jagrosh.vortex.moderation.ModerationService;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +60,7 @@ public class Vortex
     private final MessageCache messages;
     private final AutoMod automod;
     private final StrikeHandler strikehandler;
+    private final ModerationService moderation;
     private final Config config;
     
     public Vortex() throws Exception
@@ -69,6 +76,7 @@ public class Vortex
         messages = new MessageCache();
         automod = new AutoMod(this, config);
         strikehandler = new StrikeHandler(this);
+        moderation = new ModerationService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
                 .setMemberCachePolicy(MemberCachePolicy.ALL)
                 .enableCache(CacheFlag.MEMBER_OVERRIDES, CacheFlag.VOICE_STATE)
@@ -76,7 +84,7 @@ public class Vortex
                         CacheFlag.CLIENT_STATUS, CacheFlag.ONLINE_STATUS, CacheFlag.SCHEDULED_EVENTS)
                 .setBulkDeleteSplittingEnabled(false)
                 .setRequestTimeoutRetry(true)
-                .addEventListeners(new Listener(this))
+                .addEventListeners(new Listener(this), new CommandRegistry(commands()))
                 .setStatus(OnlineStatus.DO_NOT_DISTURB)
                 .setActivity(Activity.playing("loading..."))
                 .build();
@@ -88,6 +96,13 @@ public class Vortex
         threadpool.scheduleWithFixedDelay(() -> database.tempslowmodes.checkSlowmode(shards), 0, UNMUTE_CHECK_SECONDS, TimeUnit.SECONDS);
     }
     
+    
+    private List<SlashCommand> commands()
+    {
+        List<SlashCommand> commands = new ArrayList<>();
+        commands.addAll(UserActionCommand.all(this));
+        return commands;
+    }
     
     // Getters
     public Database getDatabase()
@@ -128,6 +143,11 @@ public class Vortex
     public StrikeHandler getStrikeHandler()
     {
         return strikehandler;
+    }
+    
+    public ModerationService getModerationService()
+    {
+        return moderation;
     }
     
     public Config getConfig()
