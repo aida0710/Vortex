@@ -198,7 +198,7 @@ public class ModerationService
      * @param target 対象のメンバー。サーバーにいない相手（IDだけでBANするときなど）はnull
      * @return 処罰できない理由。処罰してよければnull
      */
-    private Status refusalFor(Member moderator, Member target)
+    public Status refusalFor(Member moderator, Member target)
     {
         if(target == null)
             return null;

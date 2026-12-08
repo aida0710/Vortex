@@ -126,19 +126,20 @@ public class TempMuteManager extends DataManager
         });
     }
     
-    public int timeUntilUnmute(Guild guild, long userId)
+    /**
+     * @return 解除までの秒数（1以上）。無期限なら Integer.MAX_VALUE、記録が無ければ0
+     */
+    public int secondsUntilUnmute(Guild guild, long userId)
     {
         return read(selectAll(GUILD_ID.is(guild.getId())+" AND "+USER_ID.is(userId)), rs -> 
         {
-            if(rs.next())
-            {
-                Instant end = FINISH.getValue(rs);
-                if(end.getEpochSecond() == Instant.MAX.getEpochSecond())
-                    return Integer.MAX_VALUE;
-                else
-                    return (int)(Instant.now().until(end, ChronoUnit.MINUTES));
-            }
-            return 0;
+            if(!rs.next())
+                return 0;
+            Instant end = FINISH.getValue(rs);
+            if(end.getEpochSecond() == Instant.MAX.getEpochSecond())
+                return Integer.MAX_VALUE;
+            // 期限を過ぎていても、定期処理が解除するまでは記録が残っている
+            return (int)Math.max(1, Instant.now().until(end, ChronoUnit.SECONDS));
         });
     }
     

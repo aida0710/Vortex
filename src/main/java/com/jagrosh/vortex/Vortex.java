@@ -19,7 +19,7 @@ import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
 import com.jagrosh.vortex.commands.SlashCommand;
-import com.jagrosh.vortex.commands.moderation.UserActionCommand;
+import com.jagrosh.vortex.commands.moderation.*;
 import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.logging.BasicLogger;
 import com.jagrosh.vortex.logging.MessageCache;
@@ -101,6 +101,14 @@ public class Vortex
     {
         List<SlashCommand> commands = new ArrayList<>();
         commands.addAll(UserActionCommand.all(this));
+        commands.add(new StrikeCommand(this, false));
+        commands.add(new StrikeCommand(this, true));
+        commands.add(new CheckCommand(this));
+        commands.add(new ReasonCommand(this));
+        commands.add(new RaidModeCommand(this));
+        commands.add(new SlowmodeCommand(this));
+        commands.add(new VoiceKickCommand(this));
+        commands.add(new VoiceMoveCommand(this));
         return commands;
     }
     
