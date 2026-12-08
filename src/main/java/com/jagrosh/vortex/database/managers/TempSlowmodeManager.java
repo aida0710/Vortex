@@ -20,12 +20,13 @@ import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.InstantColumn;
 import com.jagrosh.easysql.columns.LongColumn;
-import com.jagrosh.vortex.managers.MultiBotManager;
+import net.dv8tion.jda.api.sharding.ShardManager;
 import com.jagrosh.vortex.utils.Pair;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.attribute.ISlowmodeChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import org.json.JSONObject;
 
 import java.time.Instant;
@@ -49,24 +50,21 @@ public class TempSlowmodeManager extends DataManager
 
     public JSONObject getAllSlowmodesJson(Guild guild)
     {
-        List<Pair<Long,Instant>> list = new ArrayList<>();
-        for(TextChannel channel : guild.getTextChannels())
+        JSONObject json = new JSONObject();
+        for(GuildChannel channel : guild.getChannels())
         {
             read(selectAll(CHANNEL_ID.is(channel.getId())), rs ->
             {
                 if(rs.next())
-                    list.add(new Pair<>(CHANNEL_ID.getValue(rs), FINISH.getValue(rs)));
+                    json.put(channel.getId(), FINISH.getValue(rs).getEpochSecond());
             });
         }
-
-        JSONObject json = new JSONObject();
-        list.forEach(p -> json.put(Long.toString(p.getKey()), p.getValue().getEpochSecond()));
         return json;
     }
     
-    public void setSlowmode(TextChannel channel, Instant finish)
+    public void setSlowmode(long channelId, Instant finish)
     {
-        readWrite(selectAll(CHANNEL_ID.is(channel.getId())), rs ->
+        readWrite(selectAll(CHANNEL_ID.is(channelId)), rs ->
         {
             if(rs.next())
             {
@@ -76,49 +74,47 @@ public class TempSlowmodeManager extends DataManager
             else
             {
                 rs.moveToInsertRow();
-                CHANNEL_ID.updateValue(rs, channel.getIdLong());
+                CHANNEL_ID.updateValue(rs, channelId);
                 FINISH.updateValue(rs, finish);
                 rs.insertRow();
             }
         });
     }
     
-    public void clearSlowmode(TextChannel channel)
+    public void clearSlowmode(long channelId)
     {
-        readWrite(selectAll(CHANNEL_ID.is(channel.getId())), rs ->
+        readWrite(selectAll(CHANNEL_ID.is(channelId)), rs ->
         {
             if(rs.next())
                 rs.deleteRow();
         });
     }
     
-    public int timeUntilDisableSlowmode(TextChannel channel)
+    /**
+     * @return 一時スローモードが解除されるまでの秒数。一時スローモードが無ければ0
+     */
+    public int timeUntilDisableSlowmode(long channelId)
     {
-        return read(selectAll(CHANNEL_ID.is(channel.getId())), rs ->
+        return read(selectAll(CHANNEL_ID.is(channelId)), rs ->
         {
             if(rs.next())
-            {
-                Instant end = FINISH.getValue(rs);
-                if(end==Instant.MAX)
-                    return 0;
-                else
-                    return (int)(Instant.now().until(end, ChronoUnit.SECONDS));
-            }
+                return (int)(Instant.now().until(FINISH.getValue(rs), ChronoUnit.SECONDS));
             return 0;
         });
     }
     
-    public void checkSlowmode(MultiBotManager shards)
+    public void checkSlowmode(ShardManager shards)
     {
         readWrite(selectAll(FINISH.isLessThan(Instant.now().getEpochSecond())), rs -> 
         {
             while(rs.next())
             {
-                TextChannel tc = shards.getTextChannelById(CHANNEL_ID.getValue(rs));
-                if(tc==null)
+                ISlowmodeChannel channel = shards.getChannelById(ISlowmodeChannel.class, CHANNEL_ID.getValue(rs));
+                // チャンネルが見つからないのは、未接続のシャードや一時的な障害でも起きるので、行は消さずに次回また見る
+                if(channel==null)
                     continue;
-                if(tc.getGuild().getSelfMember().hasPermission(tc, Permission.MANAGE_CHANNEL))
-                    tc.getManager().setSlowmode(0).reason("Temporary Slowmode Completed").queue(s->{}, f->{});
+                if(channel.getGuild().getSelfMember().hasPermission(channel, Permission.MANAGE_CHANNEL))
+                    channel.getManager().setSlowmode(0).reason("Temporary Slowmode Completed").queue(s->{}, f->{});
                 rs.deleteRow();
             }
         });

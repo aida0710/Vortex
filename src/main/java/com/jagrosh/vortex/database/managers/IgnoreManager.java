@@ -29,7 +29,9 @@ import java.util.stream.Collectors;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import org.json.JSONArray;
 
 /**
@@ -56,9 +58,15 @@ public class IgnoreManager extends DataManager
         return array;
     }
     
-    public boolean isIgnored(TextChannel tc)
+    /**
+     * スレッドとフォーラムの投稿は、親チャンネルが無視されていれば無視する。
+     */
+    public boolean isIgnored(GuildMessageChannel channel)
     {
-        return getIgnores(tc.getGuild()).contains(tc.getIdLong());
+        Set<Long> ignored = getIgnores(channel.getGuild());
+        if(ignored.contains(channel.getIdLong()))
+            return true;
+        return channel instanceof ThreadChannel thread && ignored.contains(thread.getParentChannel().getIdLong());
     }
     
     public boolean isIgnored(Member member)
@@ -67,9 +75,9 @@ public class IgnoreManager extends DataManager
         return member.getRoles().stream().anyMatch(r -> ignored.contains(r.getIdLong()));
     }
     
-    public List<TextChannel> getIgnoredChannels(Guild guild)
+    public List<GuildChannel> getIgnoredChannels(Guild guild)
     {
-        return getIgnores(guild).stream().map(l -> guild.getTextChannelById(l)).filter(t -> t != null).collect(Collectors.toList());
+        return getIgnores(guild).stream().map(l -> guild.getGuildChannelById(l)).filter(t -> t != null).collect(Collectors.toList());
     }
     
     public List<Role> getIgnoredRoles(Guild guild)
@@ -96,7 +104,7 @@ public class IgnoreManager extends DataManager
     }
     
     // set things in database
-    public boolean ignore(TextChannel tc)
+    public boolean ignore(GuildChannel tc)
     {
         invalidateCache(tc.getGuild());
         return readWrite(selectAll(GUILD_ID.is(tc.getGuild().getIdLong())+" AND "+ENTITY_ID.is(tc.getIdLong())), rs ->
@@ -106,7 +114,7 @@ public class IgnoreManager extends DataManager
             rs.moveToInsertRow();
             GUILD_ID.updateValue(rs, tc.getGuild().getIdLong());
             ENTITY_ID.updateValue(rs, tc.getIdLong());
-            TYPE.updateValue(rs, Type.TEXT_CHANNEL.ordinal());
+            TYPE.updateValue(rs, Type.CHANNEL.ordinal());
             rs.insertRow();
             return true;
         });
@@ -128,7 +136,7 @@ public class IgnoreManager extends DataManager
         });
     }
     
-    public boolean unignore(TextChannel tc)
+    public boolean unignore(GuildChannel tc)
     {
         invalidateCache(tc.getGuild());
         return readWrite(selectAll(GUILD_ID.is(tc.getGuild().getIdLong())+" AND "+ENTITY_ID.is(tc.getIdLong())), rs ->
@@ -163,6 +171,6 @@ public class IgnoreManager extends DataManager
     
     private enum Type
     {
-        TEXT_CHANNEL, ROLE
+        CHANNEL, ROLE
     }
 }

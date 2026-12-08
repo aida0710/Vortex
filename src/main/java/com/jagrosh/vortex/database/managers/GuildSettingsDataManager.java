@@ -19,8 +19,6 @@ import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.*;
-import com.jagrosh.jdautilities.command.GuildSettingsManager;
-import com.jagrosh.jdautilities.command.GuildSettingsProvider;
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.utils.FixedCache;
 import java.sql.ResultSet;
@@ -33,16 +31,15 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Guild.VerificationLevel;
 import net.dv8tion.jda.api.entities.MessageEmbed.Field;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.json.JSONObject;
 
 /**
  *
  * @author John Grosh (john.a.grosh@gmail.com)
  */
-public class GuildSettingsDataManager extends DataManager implements GuildSettingsManager
+public class GuildSettingsDataManager extends DataManager
 {
-    public final static int PREFIX_MAX_LENGTH = 40;
     private static final String SETTINGS_TITLE = "\uD83D\uDCCA Server Settings"; // 📊
     private static final ZoneId DEFAULT_TIMEZONE = ZoneId.of("GMT-4");
     
@@ -56,7 +53,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
     public final static SQLColumn<Long> VOICELOG_ID = new LongColumn("VOICELOG_ID",false,0L);
     public final static SQLColumn<Long> AVATARLOG_ID = new LongColumn("AVATARLOG_ID",false,0L);
     
-    public final static SQLColumn<String> PREFIX = new StringColumn("PREFIX", true, null, PREFIX_MAX_LENGTH);
     public final static SQLColumn<String> TIMEZONE = new StringColumn("TIMEZONE",true,null,32);
 
     public final static SQLColumn<Integer> RAIDMODE = new IntegerColumn("RAIDMODE",false,-2); 
@@ -74,7 +70,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
     }
     
     // Getters
-    @Override
     public GuildSettings getSettings(Guild guild)
     {
         if(cache.contains(guild.getIdLong()))
@@ -96,8 +91,7 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         TextChannel avylog = settings.getAvatarLogChannel(guild);
         Role modrole = settings.getModeratorRole(guild);
         Role muterole = settings.getMutedRole(guild);
-        return new Field(SETTINGS_TITLE, "Prefix: `"+(settings.prefix==null ? Constants.PREFIX : settings.prefix)+"`"
-                + "\nMod Role: "+(modrole==null ? "None" : modrole.getAsMention())
+        return new Field(SETTINGS_TITLE, "Mod Role: "+(modrole==null ? "None" : modrole.getAsMention())
                 + "\nMuted Role: "+(muterole==null ? "None" : muterole.getAsMention())
                 + "\nMod Log: "+(modlog==null ? "None" : modlog.getAsMention())
                 + "\nMessage Log: "+(messagelog==null ? "None" : messagelog.getAsMention())
@@ -116,7 +110,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
                 .put("modRole", settings.modRole)
                 .put("modlog", settings.modlog)
                 .put("muteRole", settings.muteRole)
-                .put("prefix", settings.prefix)
                 .put("raidMode", settings.raidMode)
                 .put("serverlog", settings.serverlog)
                 .put("timezone", settings.timezone)
@@ -284,26 +277,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         });
     }
     
-    public void setPrefix(Guild guild, String prefix)
-    {
-        invalidateCache(guild);
-        readWrite(select(GUILD_ID.is(guild.getIdLong()), GUILD_ID, PREFIX), rs -> 
-        {
-            if(rs.next())
-            {
-                PREFIX.updateValue(rs, prefix);
-                rs.updateRow();
-            }
-            else
-            {
-                rs.moveToInsertRow();
-                GUILD_ID.updateValue(rs, guild.getIdLong());
-                PREFIX.updateValue(rs, prefix);
-                rs.insertRow();
-            }
-        });
-    }
-    
     public void setTimezone(Guild guild, ZoneId zone)
     {
         invalidateCache(guild);
@@ -377,10 +350,9 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         cache.pull(guildId);
     }
     
-    public class GuildSettings implements GuildSettingsProvider
+    public class GuildSettings
     {
         private final long modRole, muteRole, modlog, serverlog, messagelog, voicelog, avatarlog;
-        private final String prefix;
         private final ZoneId timezone;
         private final int raidMode;
         
@@ -393,7 +365,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             this.messagelog = 0;
             this.voicelog = 0;
             this.avatarlog = 0;
-            this.prefix = null;
             this.timezone = DEFAULT_TIMEZONE;
             this.raidMode = -2;
         }
@@ -407,7 +378,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             this.messagelog = MESSAGELOG_ID.getValue(rs);
             this.voicelog = VOICELOG_ID.getValue(rs);
             this.avatarlog = AVATARLOG_ID.getValue(rs);
-            this.prefix = PREFIX.getValue(rs);
             String str = TIMEZONE.getValue(rs);
             ZoneId zid;
             if(str == null)
@@ -467,14 +437,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             return timezone;
         }
 
-        @Override
-        public Collection<String> getPrefixes()
-        {
-            if(prefix==null || prefix.isEmpty())
-                return null;
-            return Collections.singleton(prefix);
-        }
-        
         public boolean isInRaidMode()
         {
             return raidMode != -2;

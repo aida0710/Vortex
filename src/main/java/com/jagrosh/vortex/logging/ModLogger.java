@@ -35,13 +35,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import net.dv8tion.jda.api.MessageBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.audit.AuditLogChange;
 import net.dv8tion.jda.api.audit.AuditLogEntry;
 import net.dv8tion.jda.api.audit.AuditLogKey;
 import net.dv8tion.jda.api.entities.*;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.exceptions.PermissionException;
+import net.dv8tion.jda.api.utils.FileUpload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,6 +54,11 @@ import org.slf4j.LoggerFactory;
 public class ModLogger
 {
     private final static Logger LOG = LoggerFactory.getLogger(ModLogger.class);
+    // ケース番号を探すときにさかのぼる、モデレーションログのメッセージ数
+    private final static int CASE_SEARCH_MESSAGES = 100;
+    // ログの行「`[HH:mm:ss]` `[番号]` …」で、番号が始まる位置
+    private final static int CASE_NUMBER_OFFSET = 15;
+    
     private final HashMap<Long,Integer> caseNum = new HashMap<>();
     private final HashSet<Long> needsUpdate = new HashSet<>();
     private final FixedCache<String, CompletableFuture<Message>> banLogCache = new FixedCache<>(1000);
@@ -152,7 +159,7 @@ public class ModLogger
         return thiscase;
     }
     
-    public void postCleanCase(Member moderator, OffsetDateTime now, int numMessages, TextChannel target, String criteria, String reason, MessageEmbed embed)
+    public void postCleanCase(Member moderator, OffsetDateTime now, int numMessages, GuildMessageChannel target, String criteria, String reason, FileUpload deletedMessages)
     {
         TextChannel modlog = vortex.getDatabase().settings.getSettings(moderator.getGuild()).getModLogChannel(moderator.getGuild());
         if(modlog==null || !modlog.canTalk())
@@ -161,12 +168,10 @@ public class ModLogger
         {
             try
             {
-                modlog.sendMessage(new MessageBuilder()
-                        .setEmbed(embed)
-                        .append(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(now, 
+                modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(now, 
                                 vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), 
                                 i, moderator.getUser(), numMessages, target, criteria, reason)))
-                        .build()).queue();
+                        .addFiles(deletedMessages).queue();
             }
             catch(PermissionException ignore) {}
         });
@@ -369,38 +374,21 @@ public class ModLogger
     
     private int getCaseNumber(TextChannel tc) // not async
     {
-        if(caseNum.containsKey(tc.getGuild().getIdLong()))
-        {
-            int num = caseNum.get(tc.getGuild().getIdLong());
-            caseNum.put(tc.getGuild().getIdLong(), num+1);
-            return num;
-        }
-        else
-        {
-            int num;
-            for(Message m: tc.getHistory().retrievePast(100).complete())
-            {
-                num = getCaseNumber(m);
-                if(num!=-1)
-                {
-                    caseNum.put(tc.getGuild().getIdLong(), num+2);
-                    return num+1;
-                }
-            }
-            caseNum.put(tc.getGuild().getIdLong(), 2);
-            return 1;
-        }
+        Integer known = takeKnownCaseNumber(tc.getGuild());
+        if(known != null)
+            return known;
+        return takeCaseNumberAfter(tc.getGuild(), tc.getHistory().retrievePast(CASE_SEARCH_MESSAGES).complete());
     }
     
     private int getCaseNumber(Message m)
     {
-        if(!vortex.getShardManager().getBotIds().contains(m.getAuthor().getIdLong()))
+        if(m.getAuthor().getIdLong() != m.getJDA().getSelfUser().getIdLong())
             return -1;
         if(!m.getContentRaw().startsWith("`["))
             return -1;
         try
         {
-            return Integer.parseInt(m.getContentRaw().substring(15, m.getContentRaw().indexOf("]` ",15)));
+            return Integer.parseInt(m.getContentRaw().substring(CASE_NUMBER_OFFSET, m.getContentRaw().indexOf("]` ",CASE_NUMBER_OFFSET)));
         }
         catch(Exception e)
         {
@@ -410,30 +398,40 @@ public class ModLogger
     
     private void getCaseNumberAsync(TextChannel tc, Consumer<Integer> result)
     {
-        if(caseNum.containsKey(tc.getGuild().getIdLong()))
-        {
-            int num = caseNum.get(tc.getGuild().getIdLong());
-            caseNum.put(tc.getGuild().getIdLong(), num+1);
-            result.accept(num);
-        }
+        Integer known = takeKnownCaseNumber(tc.getGuild());
+        if(known != null)
+            result.accept(known);
         else
+            tc.getHistory().retrievePast(CASE_SEARCH_MESSAGES).queue(list -> result.accept(takeCaseNumberAfter(tc.getGuild(), list)));
+    }
+    
+    /**
+     * @return 次に使うケース番号。このサーバーの番号をまだ数えていなければnull
+     */
+    private Integer takeKnownCaseNumber(Guild guild)
+    {
+        synchronized(caseNum)
         {
-            tc.getHistory().retrievePast(100).queue(list -> 
-            {
-                int num;
-                for(Message m: list)
-                {
-                    num = getCaseNumber(m);
-                    if(num!=-1)
-                    {
-                        caseNum.put(tc.getGuild().getIdLong(), num+2);
-                        result.accept(num+1);
-                        return;
-                    }
-                }
-                caseNum.put(tc.getGuild().getIdLong(), 2);
-                result.accept(1);
-            });
+            Integer num = caseNum.get(guild.getIdLong());
+            if(num != null)
+                caseNum.put(guild.getIdLong(), num+1);
+            return num;
+        }
+    }
+    
+    /**
+     * モデレーションログの直近のメッセージから最後のケース番号を探し、その次の番号を返す。
+     */
+    private int takeCaseNumberAfter(Guild guild, List<Message> recentModlogMessages)
+    {
+        synchronized(caseNum)
+        {
+            // 履歴を取得している間に、別のスレッドが先に数え終えていることがある
+            Integer known = caseNum.get(guild.getIdLong());
+            if(known == null)
+                known = recentModlogMessages.stream().mapToInt(this::getCaseNumber).filter(num -> num != -1).findFirst().orElse(0) + 1;
+            caseNum.put(guild.getIdLong(), known+1);
+            return known;
         }
     }
     

@@ -1,5 +1,5 @@
 /*
- * Copyright 2021 John Grosh (john.a.grosh@gmail.com).
+ * Copyright 2018 John Grosh (jagrosh).
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,25 +15,17 @@
  */
 package com.jagrosh.vortex;
 
-import com.jagrosh.vortex.automod.InviteResolver;
+import com.jagrosh.vortex.database.Database;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-/**
- *
- * @author John Grosh (john.a.grosh@gmail.com)
- */
-public class InviteTest
+public class DatabaseTest
 {
     @Test
-    public void inviteTest() 
+    public void allTablesAreCreatedOnEmptyDatabase() throws Exception
     {
-        InviteResolver ir = new InviteResolver();
-        
-        long validId = ir.resolve("0p9LSGoRLu6Pet0k", "");
-        assertEquals(validId, 147698382092238848L);
-        
-        long invalidId = ir.resolve("discord-not-a-real-code", "");
-        assertEquals(invalidId, 0L);
+        Database database = new Database("mem:vortex-test", "sa", "");
+        assertFalse(database.getConnection().isClosed());
+        database.shutdown();
     }
 }

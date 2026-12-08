@@ -20,7 +20,7 @@ import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.InstantColumn;
 import com.jagrosh.easysql.columns.LongColumn;
-import com.jagrosh.vortex.managers.MultiBotManager;
+import net.dv8tion.jda.api.sharding.ShardManager;
 import com.jagrosh.vortex.utils.Pair;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -142,13 +142,14 @@ public class TempMuteManager extends DataManager
         });
     }
     
-    public void checkUnmutes(MultiBotManager shards, GuildSettingsDataManager data)
+    public void checkUnmutes(ShardManager shards, GuildSettingsDataManager data)
     {
         readWrite(selectAll(FINISH.isLessThan(Instant.now().getEpochSecond())), rs -> 
         {
             while(rs.next())
             {
                 Guild g = shards.getGuildById(GUILD_ID.getValue(rs));
+                // サーバーが見つからないのは、退出のほかに、未接続のシャードや一時的な障害でも起きるので、行は消さずに次回また見る
                 if(g==null || g.getMemberCache().isEmpty() || !g.getSelfMember().hasPermission(Permission.MANAGE_ROLES))
                     continue;
                 Role mRole = data.getSettings(g).getMutedRole(g);

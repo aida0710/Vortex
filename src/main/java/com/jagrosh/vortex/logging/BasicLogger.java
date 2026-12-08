@@ -1,5 +1,5 @@
 /*
- * Copyright 2017 John Grosh (john.a.grosh@gmail.com).
+ * Copyright 2018 John Grosh (jagrosh).
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,24 +23,32 @@ import com.jagrosh.vortex.utils.LogUtil;
 import com.jagrosh.vortex.utils.Usage;
 import com.typesafe.config.Config;
 import java.awt.Color;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.MessageBuilder;
 import net.dv8tion.jda.api.Permission;
-import net.dv8tion.jda.api.entities.*;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.PermissionOverride;
+import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberJoinEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceJoinEvent;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceLeaveEvent;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceMoveEvent;
+import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateAvatarEvent;
-import net.dv8tion.jda.api.events.user.update.UserUpdateDiscriminatorEvent;
+import net.dv8tion.jda.api.events.user.update.UserUpdateGlobalNameEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
 import net.dv8tion.jda.api.exceptions.PermissionException;
+import net.dv8tion.jda.api.utils.FileUpload;
+import net.dv8tion.jda.api.utils.ImageFormat;
 
 /**
  *
@@ -51,8 +59,6 @@ public class BasicLogger
     private final static String EDIT = "\u26A0"; // ⚠
     private final static String DELETE = "\u274C"; // ❌
     private final static String BULK_DELETE = "\uD83D\uDEAE"; // 🚮
-    private final static String VIEW = "\uD83D\uDCC4"; // 📄
-    private final static String DOWNLOAD = "\uD83D\uDCE9"; // 📩
     private final static String REDIRECT = "\uD83D\uDD00"; // 🔀
     private final static String REDIR_MID = "\uD83D\uDD39"; // 🔹
     private final static String REDIR_END = "\uD83D\uDD37"; // 🔷
@@ -61,6 +67,11 @@ public class BasicLogger
     private final static String NEW = "\uD83C\uDD95"; // 🆕
     private final static String LEAVE = "\uD83D\uDCE4"; // 📤
     private final static String AVATAR = "\uD83D\uDDBC"; // 🖼
+    
+    // 作成からこの秒数以内のアカウントの参加には「NEW」を付ける
+    private final static int NEW_ACCOUNT_SECONDS = 16*60;
+    // 編集ログの説明欄に「From」と「To」を並べられる長さ。超えたら「To」をフィールドへ分ける
+    private final static int EDIT_DESCRIPTION_LIMIT = 2048;
     
     private final Vortex vortex;
     private final AvatarSaver avatarSaver;
@@ -82,10 +93,10 @@ public class BasicLogger
         try
         {
             usage.increment(tc.getGuild().getIdLong());
-            tc.sendMessage(new MessageBuilder()
-                .append(FormatUtil.filterEveryone(LogUtil.basiclogFormat(now, vortex.getDatabase().settings.getSettings(tc.getGuild()).getTimezone(), emote, message)))
-                .setEmbed(embed)
-                .build()).queue();
+            var action = tc.sendMessage(logLine(now, tc, emote, message));
+            if(embed!=null)
+                action.setEmbeds(embed);
+            action.queue();
         }
         catch(PermissionException ignore) {}
     }
@@ -95,10 +106,24 @@ public class BasicLogger
         try
         {
             usage.increment(tc.getGuild().getIdLong());
-            tc.sendMessage(FormatUtil.filterEveryone(LogUtil.basiclogFormat(now, vortex.getDatabase().settings.getSettings(tc.getGuild()).getTimezone(), emote, message)))
-                    .addFile(file, filename).queue();
+            tc.sendMessage(logLine(now, tc, emote, message)).addFiles(FileUpload.fromData(file, filename)).queue();
         }
         catch(PermissionException ignore) {}
+    }
+    
+    private String logLine(OffsetDateTime now, TextChannel tc, String emote, String message)
+    {
+        return FormatUtil.filterEveryone(LogUtil.basiclogFormat(now, vortex.getDatabase().settings.getSettings(tc.getGuild()).getTimezone(), emote, message));
+    }
+    
+    /**
+     * サーバーの管理者は、チャンネルでBotの「メッセージ履歴を読む」を拒否すると、そのチャンネルをメッセージログの対象から外せる。
+     * スレッドとフォーラムの投稿は自分の権限設定を持たないので、親チャンネルの設定を見る。
+     */
+    private static boolean isMessageLogDisabled(GuildMessageChannel channel)
+    {
+        PermissionOverride override = channel.getPermissionContainer().getPermissionOverride(channel.getGuild().getSelfMember());
+        return override!=null && override.getDenied().contains(Permission.MESSAGE_HISTORY);
     }
     
     // Message Logs
@@ -107,9 +132,8 @@ public class BasicLogger
     {
         if(oldMessage==null)
             return;
-        TextChannel mtc = oldMessage.getTextChannel(vortex.getShardManager());
-        PermissionOverride po = mtc.getPermissionOverride(mtc.getGuild().getSelfMember());
-        if(po!=null && po.getDenied().contains(Permission.MESSAGE_HISTORY))
+        GuildMessageChannel source = newMessage.getGuildChannel();
+        if(isMessageLogDisabled(source))
             return;
         TextChannel tc = vortex.getDatabase().settings.getSettings(newMessage.getGuild()).getMessageLogChannel(newMessage.getGuild());
         if(tc==null)
@@ -121,12 +145,12 @@ public class BasicLogger
                 .appendDescription("**From:** ")
                 .appendDescription(FormatUtil.formatMessage(oldMessage));
         String newm = FormatUtil.formatMessage(newMessage);
-        if(edit.getDescriptionBuilder().length()+9+newm.length()>2048)
-            edit.addField("To:", newm.length()>1024 ? newm.substring(0,1016)+" (...)" : newm, false);
+        if(edit.getDescriptionBuilder().length()+9+newm.length()>EDIT_DESCRIPTION_LIMIT)
+            edit.addField("To:", newm.length()>MessageEmbed.VALUE_MAX_LENGTH ? newm.substring(0,MessageEmbed.VALUE_MAX_LENGTH-8)+" (...)" : newm, false);
         else
             edit.appendDescription("\n**To:** "+newm);
         log(newMessage.getTimeEdited()==null ? newMessage.getTimeCreated(): newMessage.getTimeEdited(), tc, EDIT, 
-                FormatUtil.formatFullUser(newMessage.getAuthor())+" edited a message in "+newMessage.getTextChannel().getAsMention()+":", edit.build());
+                FormatUtil.formatFullUser(newMessage.getAuthor())+" edited a message in "+source.getAsMention()+":", edit.build());
     }
     
     public void logMessageDelete(CachedMessage oldMessage)
@@ -136,59 +160,43 @@ public class BasicLogger
         Guild guild = oldMessage.getGuild(vortex.getShardManager());
         if(guild==null)
             return;
-        TextChannel mtc = oldMessage.getTextChannel(vortex.getShardManager());
-        PermissionOverride po = mtc.getPermissionOverride(guild.getSelfMember());
-        if(po!=null && po.getDenied().contains(Permission.MESSAGE_HISTORY))
+        GuildMessageChannel source = oldMessage.getChannel(guild);
+        if(source==null || isMessageLogDisabled(source))
             return;
         TextChannel tc = vortex.getDatabase().settings.getSettings(guild).getMessageLogChannel(guild);
         if(tc==null)
             return;
-        String formatted = FormatUtil.formatMessage(oldMessage);
+        logSingleDelete(tc, source, oldMessage);
+    }
+    
+    private void logSingleDelete(TextChannel tc, GuildMessageChannel source, CachedMessage deleted)
+    {
+        String formatted = FormatUtil.formatMessage(deleted);
         if(formatted.isEmpty())
             return;
         EmbedBuilder delete = new EmbedBuilder()
                 .setColor(Color.RED)
                 .appendDescription(formatted);
-        User author = oldMessage.getAuthor(vortex.getShardManager());
-        String user = author==null ? FormatUtil.formatCachedMessageFullUser(oldMessage) : FormatUtil.formatFullUser(author);
-        log(OffsetDateTime.now(), tc, DELETE, user+"'s message has been deleted from "+mtc.getAsMention()+":", delete.build());
+        User author = deleted.getAuthor(vortex.getShardManager());
+        String user = author==null ? FormatUtil.formatCachedMessageFullUser(deleted) : FormatUtil.formatFullUser(author);
+        log(OffsetDateTime.now(), tc, DELETE, user+"'s message has been deleted from "+source.getAsMention()+":", delete.build());
     }
     
-    public void logMessageBulkDelete(List<CachedMessage> messages, int count, TextChannel text)
+    public void logMessageBulkDelete(List<CachedMessage> messages, int count, GuildMessageChannel source)
     {
-        if(count==0)
+        if(count==0 || messages.isEmpty())
             return;
-        TextChannel tc = vortex.getDatabase().settings.getSettings(text.getGuild()).getMessageLogChannel(text.getGuild());
-        if(tc==null)
-            return;
-        if(messages.isEmpty())
-        {
-            //log(OffsetDateTime.now(), tc, "\uD83D\uDEAE", "**"+count+"** messages were deleted from "+text.getAsMention()+" (**"+messages.size()+"** logged)", null);
-            return;
-        }
-        TextChannel mtc = messages.get(0).getTextChannel(vortex.getShardManager());
-        PermissionOverride po = mtc.getPermissionOverride(mtc.getGuild().getSelfMember());
-        if(po!=null && po.getDenied().contains(Permission.MESSAGE_HISTORY))
+        TextChannel tc = vortex.getDatabase().settings.getSettings(source.getGuild()).getMessageLogChannel(source.getGuild());
+        if(tc==null || isMessageLogDisabled(source))
             return;
         if(messages.size()==1)
         {
-            String formatted = FormatUtil.formatMessage(messages.get(0));
-            if(formatted.isEmpty())
-                return;
-            EmbedBuilder delete = new EmbedBuilder()
-                    .setColor(Color.RED)
-                    .appendDescription(formatted);
-            User author = messages.get(0).getAuthor(vortex.getShardManager());
-            String user = author==null ? FormatUtil.formatCachedMessageFullUser(messages.get(0)) : FormatUtil.formatFullUser(author);
-            log(OffsetDateTime.now(), tc, DELETE, user+"'s message has been deleted from "+mtc.getAsMention()+":", delete.build());
+            logSingleDelete(tc, source, messages.get(0));
             return;
         }
-        vortex.getTextUploader().upload(LogUtil.logCachedMessagesForwards("Deleted Messages", messages, vortex.getShardManager()), "DeletedMessages", (view, download) ->
-        {
-            log(OffsetDateTime.now(), tc, BULK_DELETE, "**"+count+"** messages were deleted from "+text.getAsMention()+" (**"+messages.size()+"** logged):", 
-                new EmbedBuilder().setColor(Color.RED.darker().darker())
-                .appendDescription("[`"+VIEW+" View`]("+view+")  |  [`"+DOWNLOAD+" Download`]("+download+")").build());
-        });
+        byte[] deletedText = LogUtil.logCachedMessagesForwards("Deleted Messages", messages, vortex.getShardManager()).getBytes(StandardCharsets.UTF_8);
+        logFile(OffsetDateTime.now(), tc, BULK_DELETE, "**"+count+"** messages were deleted from "+source.getAsMention()
+                +" (**"+messages.size()+"** logged):", deletedText, "DeletedMessages.txt");
     }
     
     public void logRedirectPath(Message message, String link, List<String> redirects)
@@ -200,40 +208,40 @@ public class BasicLogger
         for(int i=0; i<redirects.size(); i++)
             sb.append("\n").append(redirects.size()-1==i ? REDIR_END + " **" : REDIR_MID).append(redirects.get(i)).append(redirects.size()-1==i ? "**" : "");
         log(OffsetDateTime.now(), tc, REDIRECT, 
-                FormatUtil.formatFullUser(message.getAuthor())+"'s message in "+message.getTextChannel().getAsMention()+" contained redirects:", 
+                FormatUtil.formatFullUser(message.getAuthor())+"'s message in "+message.getGuildChannel().getAsMention()+" contained redirects:", 
                 new EmbedBuilder().setColor(Color.BLUE.brighter().brighter()).appendDescription(sb.toString()).build());
     }
     
     
     // Server Logs
-    // Name change logs need to be handled specially because they are not guild-specific events, but only one
-    // bot (pro vs normal) should ever log them.
+    
     public void logNameChange(UserUpdateNameEvent event)
     {
-        OffsetDateTime now = OffsetDateTime.now();
-        event.getJDA().getMutualGuilds(event.getEntity()).stream()
-            .filter(guild -> vortex.getShardManager().isHighestAccount(guild))
-            .map(guild -> vortex.getDatabase().settings.getSettings(guild).getServerLogChannel(guild))
-            .filter(tc -> tc!=null).distinct()
-            .forEachOrdered(tc ->
-            {
-                log(now, tc, NAME, "**"+event.getOldName()+"**#"+event.getUser().getDiscriminator()+" (ID:"
-                        +event.getUser().getId()+") has changed names to "+FormatUtil.formatUser(event.getUser()), null);
-            });
+        logToServerLogsOf(event.getUser(), FormatUtil.formatName(event.getOldName())+" (ID:"
+                +event.getUser().getId()+") has changed names to "+FormatUtil.formatUser(event.getUser()));
     }
     
-    public void logDiscrimChange(UserUpdateDiscriminatorEvent event)
+    public void logGlobalNameChange(UserUpdateGlobalNameEvent event)
+    {
+        logToServerLogsOf(event.getUser(), FormatUtil.formatFullUser(event.getUser())+" has changed display names from "
+                +displayName(event.getOldGlobalName())+" to "+displayName(event.getNewGlobalName()));
+    }
+    
+    private static String displayName(String globalName)
+    {
+        return globalName==null ? "_none_" : FormatUtil.formatName(globalName);
+    }
+    
+    /**
+     * 名前の変更はサーバーに属さないイベントなので、そのユーザーがいるサーバーすべてのサーバーログに出す。
+     */
+    private void logToServerLogsOf(User user, String message)
     {
         OffsetDateTime now = OffsetDateTime.now();
-        event.getJDA().getMutualGuilds(event.getEntity()).stream()
-            .filter(guild -> vortex.getShardManager().isHighestAccount(guild))
+        user.getMutualGuilds().stream()
             .map(guild -> vortex.getDatabase().settings.getSettings(guild).getServerLogChannel(guild))
-            .filter(tc -> tc!=null).distinct()
-            .forEachOrdered(tc ->
-            {
-                log(now, tc, NAME, "**"+event.getUser().getName()+"**#"+event.getOldDiscriminator()+" (ID:"
-                        +event.getUser().getId()+") has changed discrims to "+FormatUtil.formatUser(event.getUser()), null);
-            });
+            .filter(tc -> tc!=null)
+            .forEachOrdered(tc -> log(now, tc, NAME, message, null));
     }
     
     public void logGuildJoin(GuildMemberJoinEvent event)
@@ -244,7 +252,7 @@ public class BasicLogger
         OffsetDateTime now = OffsetDateTime.now();
         long seconds = event.getUser().getTimeCreated().until(now, ChronoUnit.SECONDS);
         log(now, tc, JOIN, FormatUtil.formatFullUser(event.getUser())+" joined the server. "
-                +(seconds<16*60 ? NEW : "")
+                +(seconds<NEW_ACCOUNT_SECONDS ? NEW : "")
                 +"\nCreation: "+event.getUser().getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)+" ("+FormatUtil.secondsToTimeCompact(seconds)+" ago)", null);
     }
     
@@ -259,18 +267,10 @@ public class BasicLogger
         if(member != null)
         {
             long seconds = member.getTimeJoined().until(now, ChronoUnit.SECONDS);
-            StringBuilder rlist;
-            if(member.getRoles().isEmpty())
-                rlist = new StringBuilder();
-            else
-            {
-                rlist= new StringBuilder("\nRoles: `"+member.getRoles().get(0).getName());
-                for(int i=1; i<member.getRoles().size(); i++)
-                    rlist.append("`, `").append(member.getRoles().get(i).getName());
-                rlist.append("`");
-            }
+            String roles = member.getRoles().isEmpty() ? "" 
+                    : "\nRoles: `"+member.getRoles().stream().map(role -> role.getName()).collect(Collectors.joining("`, `"))+"`";
             msg += "\nJoined: " + member.getTimeJoined().format(DateTimeFormatter.RFC_1123_DATE_TIME) 
-                    + " (" + FormatUtil.secondsToTimeCompact(seconds) + " ago)" + rlist.toString();
+                    + " (" + FormatUtil.secondsToTimeCompact(seconds) + " ago)" + roles;
         }
         log(now, tc, LEAVE, msg, null);
     }
@@ -278,31 +278,20 @@ public class BasicLogger
     
     // Voice Logs
     
-    public void logVoiceJoin(GuildVoiceJoinEvent event)
+    public void logVoiceUpdate(GuildVoiceUpdateEvent event)
     {
         TextChannel tc = vortex.getDatabase().settings.getSettings(event.getGuild()).getVoiceLogChannel(event.getGuild());
         if(tc==null)
             return;
-        log(OffsetDateTime.now(), tc, Emoji.VOICE_JOIN, FormatUtil.formatFullUser(event.getMember().getUser())
-                +" has joined voice channel _"+event.getChannelJoined().getName()+"_", null);
-    }
-    
-    public void logVoiceMove(GuildVoiceMoveEvent event)
-    {
-        TextChannel tc = vortex.getDatabase().settings.getSettings(event.getGuild()).getVoiceLogChannel(event.getGuild());
-        if(tc==null)
-            return;
-        log(OffsetDateTime.now(), tc, Emoji.VOICE_CHANGE, FormatUtil.formatFullUser(event.getMember().getUser())
-                +" has moved voice channels from _"+event.getChannelLeft().getName()+"_ to _"+event.getChannelJoined().getName()+"_", null);
-    }
-    
-    public void logVoiceLeave(GuildVoiceLeaveEvent event)
-    {
-        TextChannel tc = vortex.getDatabase().settings.getSettings(event.getGuild()).getVoiceLogChannel(event.getGuild());
-        if(tc==null)
-            return;
-        log(OffsetDateTime.now(), tc, Emoji.VOICE_LEAVE, FormatUtil.formatFullUser(event.getMember().getUser())
-                +" has left voice channel _"+event.getChannelLeft().getName()+"_", null);
+        String user = FormatUtil.formatFullUser(event.getMember().getUser());
+        AudioChannel left = event.getChannelLeft();
+        AudioChannel joined = event.getChannelJoined();
+        if(left==null)
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_JOIN, user+" has joined voice channel _"+joined.getName()+"_", null);
+        else if(joined==null)
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_LEAVE, user+" has left voice channel _"+left.getName()+"_", null);
+        else
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_CHANGE, user+" has moved voice channels from _"+left.getName()+"_ to _"+joined.getName()+"_", null);
     }
     
     
@@ -319,7 +308,7 @@ public class BasicLogger
         OffsetDateTime now = OffsetDateTime.now();
         vortex.getThreadpool().execute(() -> 
         {
-            byte[] im = avatarSaver.makeAvatarImage(event.getUser(), event.getOldAvatarUrl(), event.getOldAvatarId());
+            byte[] im = avatarSaver.makeAvatarImage(event.getUser(), event.getOldAvatarUrl(ImageFormat.PNG), event.getOldAvatarId());
             if(im!=null)
                 logs.forEach(tc -> logFile(now, tc, AVATAR, FormatUtil.formatFullUser(event.getUser())+" has changed avatars"
                         +(event.getUser().getAvatarId()!=null && event.getUser().getAvatarId().startsWith("a_") ? " " + Emoji.GIF_AVATAR : "")

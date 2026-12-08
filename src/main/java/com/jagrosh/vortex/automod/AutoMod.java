@@ -18,6 +18,7 @@ package com.jagrosh.vortex.automod;
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.database.managers.AutomodManager;
+import com.jagrosh.vortex.automod.InviteResolver.ResolvedInvite;
 import com.jagrosh.vortex.database.managers.AutomodManager.AutomodSettings;
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
 import com.jagrosh.vortex.automod.URLResolver.*;
@@ -25,6 +26,8 @@ import com.jagrosh.vortex.utils.FixedCache;
 import com.jagrosh.vortex.utils.OtherUtil;
 import com.jagrosh.vortex.utils.Usage;
 import com.typesafe.config.Config;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -36,6 +39,11 @@ import java.util.stream.Collectors;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.*;
 import net.dv8tion.jda.api.entities.Guild.VerificationLevel;
+import net.dv8tion.jda.api.entities.channel.attribute.IPostContainer;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
+import net.dv8tion.jda.api.entities.messages.MessagePoll;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberJoinEvent;
 import net.dv8tion.jda.api.exceptions.PermissionException;
 import org.slf4j.Logger;
@@ -47,7 +55,20 @@ import org.slf4j.LoggerFactory;
  */
 public class AutoMod
 {
-    private static final Pattern INVITES = Pattern.compile("discord\\s?(?:(?:\\.|dot|\\(\\.\\)|\\(dot\\))\\s?gg|(?:app)?\\s?\\.\\s?com\\s?\\/\\s?invite)\\s?\\/\\s?([A-Z0-9-]{2,18})",
+    // 招待コードとして拾う長さの上限。バニティURLは通常のコードより長い
+    private static final int INVITE_CODE_MAX_LENGTH = 32;
+    // 繰り返しをまとめる正規表現（後方参照）は長文で急に重くなるので、この長さを超える本文にはかけない
+    private static final int CONDENSE_MAX_LENGTH = 500;
+    // 重複投稿の警告のあと、何分前までの同じ人の投稿をまとめて消すか
+    private static final int DUPLICATE_PURGE_MINUTES = 2;
+    // 同じ内容でも、前の投稿からこの秒数を過ぎていれば重複と数えない
+    private static final int DUPLICATE_WINDOW_SECONDS = 30;
+    // 「連投をやめて」の警告を消すまでの時間
+    private static final int CHANNEL_WARNING_MILLIS = 2500;
+    // 自動レイドモードを、最後の参加からこの秒数で解除する
+    private static final int RAIDMODE_QUIET_SECONDS = 120;
+    
+    private static final Pattern INVITES = Pattern.compile("discord\\s?(?:(?:\\.|dot|\\(\\.\\)|\\(dot\\))\\s?gg|(?:app)?\\s?\\.\\s?com\\s?\\/\\s?invite)\\s?\\/\\s?([A-Z0-9-]{2,"+INVITE_CODE_MAX_LENGTH+"})",
             Pattern.CASE_INSENSITIVE);
     
     private static final Pattern REF = Pattern.compile("https?:\\/\\/\\S+(?:\\/ref\\/|[?&#]ref(?:errer|erral)?=)\\S+", Pattern.CASE_INSENSITIVE);
@@ -141,7 +162,7 @@ public class AutoMod
             // this means that we should turn it off if the latest attempted join was more than 2 minutes ago
             if(ams.useAutoRaidMode() 
                     && latestGuildJoin.containsKey(event.getGuild().getIdLong()) 
-                    && latestGuildJoin.get(event.getGuild().getIdLong()).until(now, ChronoUnit.SECONDS)>120)
+                    && latestGuildJoin.get(event.getGuild().getIdLong()).until(now, ChronoUnit.SECONDS)>RAIDMODE_QUIET_SECONDS)
             {
                 disableRaidMode(event.getGuild(), event.getGuild().getSelfMember(), now, "No recent join attempts");
             }
@@ -172,19 +193,19 @@ public class AutoMod
                     {
                         try
                         {
-                            event.getGuild().kick(event.getMember(), "Anti-Raid Mode").queue();
+                            event.getGuild().kick(event.getMember()).reason("Anti-Raid Mode").queue();
                         }catch(Exception ignore){}
                     });
         }
         else
         {
-            if(vortex.getDatabase().tempmutes.isMuted(event.getMember()))
+            // ミュート中に退出して入り直した人には、ミュートロールを付け直す（タイムアウトはDiscord側で維持される）
+            Role mutedRole = vortex.getDatabase().settings.getSettings(event.getGuild()).getMutedRole(event.getGuild());
+            if(mutedRole!=null && vortex.getDatabase().tempmutes.isMuted(event.getMember()))
             {
                 try
                 {
-                    event.getGuild()
-                            .addRoleToMember(event.getMember(), vortex.getDatabase().settings.getSettings(event.getGuild()).getMutedRole(event.getGuild()))
-                            .reason(RESTORE_MUTE_ROLE_AUDIT).queue();
+                    event.getGuild().addRoleToMember(event.getMember(), mutedRole).reason(RESTORE_MUTE_ROLE_AUDIT).queue();
                 } catch(Exception ignore){}
             }
             dehoist(event.getMember());
@@ -194,7 +215,7 @@ public class AutoMod
     }
     
     
-    private boolean shouldPerformAutomod(Member member, TextChannel channel)
+    private boolean shouldPerformAutomod(Member member, GuildMessageChannel channel)
     {
         // ignore users not in the guild
         if(member==null)
@@ -243,7 +264,7 @@ public class AutoMod
             return;
         
         AutomodSettings settings = vortex.getDatabase().automod.getSettings(member.getGuild());
-        if(settings==null || settings.dehoistChar==(char)0 || member.getEffectiveName().charAt(0)>settings.dehoistChar)
+        if(settings==null || settings.dehoistChar==(char)0 || !OtherUtil.isHoisted(member, settings.dehoistChar))
             return;
         
         try
@@ -254,10 +275,16 @@ public class AutoMod
         catch(Exception ignore) {}
     }
     
-    public void performAutomod(Message message) 
+    /**
+     * @param isEdit 既にあるメッセージの編集ならtrue。重複・@everyone・メンション数は投稿時にしか意味が無いので、編集では検査しない
+     *               （同じ本文のままの編集が重複になる、編集で足したメンションは通知されない、のため）
+     */
+    public void performAutomod(Message message, boolean isEdit) 
     {
+        GuildMessageChannel channel = message.getGuildChannel();
+        
         //ignore users with Manage Messages, Kick Members, Ban Members, Manage Server, or anyone the bot can't interact with
-        if(!shouldPerformAutomod(message.getMember(), message.getTextChannel()))
+        if(!shouldPerformAutomod(message.getMember(), channel))
             return;
         
         //get the settings
@@ -266,7 +293,7 @@ public class AutoMod
             return;
 
         // check the channel for channel-specific settings
-        String topic = message.getTextChannel().getTopic();
+        String topic = topicOf(channel);
         boolean preventSpam = topic==null || !topic.toLowerCase().contains("{spam}");
         boolean preventInvites = topic==null || !topic.toLowerCase().contains("{invites}");
 
@@ -277,22 +304,29 @@ public class AutoMod
         usage.increment(message.getGuild().getIdLong());
         
         // detect status of different automod features
+        String shownText = shownText(message);
+        String linkText = withDecodedCopy(shownText);
         AutomodStatus currentStatus = new AutomodStatus();
         if(preventSpam)
         {
-            runAntiDuplicate(settings, currentStatus, message);
-            runMaxLines(settings, currentStatus, message);
-            runAntiCopypasta(settings, currentStatus, message);
-            runAntiEveryone(settings, currentStatus, message);
+            if(!isEdit)
+                runAntiDuplicate(settings, currentStatus, message, shownText);
+            runMaxLines(settings, currentStatus, message.getContentRaw());
+            runAntiCopypasta(settings, currentStatus, shownText);
+            if(!isEdit)
+                runAntiEveryone(settings, currentStatus, message);
         }
         if(preventInvites)
         {
-            runAntiInvite(settings, currentStatus, message, inviteWhitelist);
+            runAntiInvite(settings, currentStatus, message, linkText, inviteWhitelist);
         }
-        runAntiMention(settings, currentStatus, message);
-        runAntiMentionRoles(settings, currentStatus, message);
-        runAntiReferral(settings, currentStatus, message);
-        runFilters(settings, currentStatus, message, filters);
+        if(!isEdit)
+        {
+            runAntiMention(settings, currentStatus, message);
+            runAntiMentionRoles(settings, currentStatus, message);
+        }
+        runAntiReferral(settings, currentStatus, linkText);
+        runFilters(currentStatus, linkText, filters);
         
         // delete the message if applicable
         if(currentStatus.deleteMessage)
@@ -304,10 +338,10 @@ public class AutoMod
         }
         
         // send a short 'warning' message that self-deletes
-        if(currentStatus.channelWarning != null && message.getGuild().getSelfMember().hasPermission(message.getTextChannel(), Permission.MESSAGE_WRITE)) 
+        if(currentStatus.channelWarning != null && channel.canTalk()) 
         {
-            message.getChannel().sendMessage(message.getAuthor().getAsMention() + Constants.WARNING + " " + currentStatus.channelWarning)
-                    .queue(m -> m.delete().queueAfter(2500, TimeUnit.MILLISECONDS, s->{}, f->{}), f->{});
+            channel.sendMessage(message.getAuthor().getAsMention() + Constants.WARNING + " " + currentStatus.channelWarning)
+                    .queue(m -> m.delete().queueAfter(CHANNEL_WARNING_MILLIS, TimeUnit.MILLISECONDS, s->{}, f->{}), f->{});
         }
         
         // assign strikes if necessary
@@ -321,7 +355,7 @@ public class AutoMod
         if(!currentStatus.deleteMessage && settings.resolveUrls && (preventInvites || settings.refStrikes>0))
         {
             List<String> links = new LinkedList<>();
-            Matcher m = LINK.matcher(message.getContentRaw());
+            Matcher m = LINK.matcher(linkText);
             while(m.find())
                 links.add(m.group().endsWith(">") ? m.group().substring(0,m.group().length()-1) : m.group());
             if(!links.isEmpty())
@@ -341,8 +375,8 @@ public class AutoMod
                             {
                                 String code = resolved.replaceAll(INVITE_LINK, "$1");
                                 LOG.info("Delayed resolving invite in " + message.getGuild().getId() + ": " + code);
-                                long invite = inviteResolver.resolve(code, message.getJDA());
-                                if(invite != message.getGuild().getIdLong() && !inviteWhitelist.contains(invite))
+                                ResolvedInvite invite = inviteResolver.resolve(code, message.getJDA());
+                                if(invite.isAdvertisementIn(message.getGuild().getIdLong(), inviteWhitelist))
                                     containsInvite = true;
                             }
                             if(settings.refStrikes>0)
@@ -370,40 +404,43 @@ public class AutoMod
         }
     }
     
-    private void runAntiDuplicate(AutomodSettings settings, AutomodStatus currentStatus, Message message)
+    private void runAntiDuplicate(AutomodSettings settings, AutomodStatus currentStatus, Message message, String text)
     {
         if(!settings.useAntiDuplicate())
             return;
-        // This is a temporary measure to reduce some potentially-high CPU traffic that may
-        // be unnecessary. These are the default values from when anti-duplicate was automatically
-        // set up when automod was set up.
-        if(settings.dupeStrikes == 1 && settings.dupeDeleteThresh == 2 && settings.dupeStrikeThresh == 4)
+        // ボイスメッセージはどれも同じファイル名で本文が無く、内容を比べられない
+        if(message.isVoiceMessage())
+            return;
+        String content = duplicateKey(message, text);
+        if(content.isEmpty())
             return;
         String key = message.getAuthor().getId()+"|"+message.getGuild().getId();
-        String content = condensedContent(message);
-        DupeStatus status = spams.get(key);
-        if(status==null)
+        OffsetDateTime now = latestTime(message);
+        int offenses;
+        synchronized(spams)
         {
-            spams.put(key, new DupeStatus(content, latestTime(message)));
+            DupeStatus status = spams.get(key);
+            if(status==null)
+            {
+                spams.put(key, new DupeStatus(content, now));
+                return;
+            }
+            offenses = status.update(content, now);
         }
-        else
+
+        if(offenses==settings.dupeDeleteThresh)
         {
-            OffsetDateTime now = latestTime(message);
-            int offenses = status.update(content, now);
+            currentStatus.channelWarning = "Please stop spamming.";
+            purgeMessages(message.getGuild(), m -> m.getAuthorId()==message.getAuthor().getIdLong() 
+                    && m.getTimeCreated().plusMinutes(DUPLICATE_PURGE_MINUTES).isAfter(now));
+        }
+        else if(offenses>settings.dupeDeleteThresh)
+            currentStatus.deleteMessage();
 
-            if(offenses==settings.dupeDeleteThresh)
-            {
-                currentStatus.channelWarning = "Please stop spamming.";
-                purgeMessages(message.getGuild(), m -> m.getAuthorId()==message.getAuthor().getIdLong() && m.getTimeCreated().plusMinutes(2).isAfter(now));
-            }
-            else if(offenses>settings.dupeDeleteThresh)
-                currentStatus.deleteMessage();
-
-            if(offenses >= settings.dupeStrikeThresh)
-            {
-                currentStatus.addStrikes(settings.dupeStrikes);
-                currentStatus.appendReason("Duplicate messages");
-            }
+        if(offenses >= settings.dupeStrikeThresh)
+        {
+            currentStatus.addStrikes(settings.dupeStrikes);
+            currentStatus.appendReason("Duplicate messages");
         }
     }
     
@@ -411,7 +448,7 @@ public class AutoMod
     {
         if(settings.maxMentions < AutomodManager.MENTION_MINIMUM)
             return;
-        long mentions = message.getMentionedUsers().stream().filter(u -> !u.isBot() && !u.equals(message.getAuthor())).distinct().count();
+        long mentions = message.getMentions().getUsers().stream().filter(u -> !u.isBot() && !u.equals(message.getAuthor())).distinct().count();
         if(mentions > settings.maxMentions)
         {
             currentStatus.addStrikes((int)(mentions - settings.maxMentions));
@@ -424,7 +461,7 @@ public class AutoMod
     {
         if(settings.maxRoleMentions < AutomodManager.ROLE_MENTION_MINIMUM)
             return;
-        long mentions = message.getMentionedRoles().stream().distinct().count();
+        long mentions = message.getMentions().getRoles().stream().distinct().count();
         if(mentions > settings.maxRoleMentions)
         {
             currentStatus.addStrikes((int)(mentions - settings.maxRoleMentions));
@@ -433,11 +470,11 @@ public class AutoMod
         }
     }
     
-    private void runMaxLines(AutomodSettings settings, AutomodStatus currentStatus, Message message)
+    private void runMaxLines(AutomodSettings settings, AutomodStatus currentStatus, String text)
     {
         if(settings.maxLines>0)
         {
-            int count = message.getContentRaw().split("\n").length;
+            int count = text.split("\n").length;
             if(count > settings.maxLines)
             {
                 currentStatus.addStrikes((int) Math.ceil((double)(count-settings.maxLines)/settings.maxLines));
@@ -447,11 +484,11 @@ public class AutoMod
         }
     }
     
-    private void runAntiCopypasta(AutomodSettings settings, AutomodStatus currentStatus, Message message)
+    private void runAntiCopypasta(AutomodSettings settings, AutomodStatus currentStatus, String text)
     {
         if(settings.copypastaStrikes <= 0)
             return;
-        String copypastaName = copypastaResolver.getCopypasta(message.getContentRaw());
+        String copypastaName = copypastaResolver.getCopypasta(text);
         if(copypastaName!=null)
         {
             currentStatus.addStrikes(settings.copypastaStrikes);
@@ -462,11 +499,13 @@ public class AutoMod
     
     private void runAntiEveryone(AutomodSettings settings, AutomodStatus currentStatus, Message message)
     {
-        if(settings.everyoneStrikes <= 0 || message.getMember().hasPermission(message.getTextChannel(), Permission.MESSAGE_MENTION_EVERYONE))
+        if(settings.everyoneStrikes <= 0 || message.getMember().hasPermission(message.getGuildChannel(), Permission.MESSAGE_MENTION_EVERYONE))
             return;
-        String filtered = message.getContentRaw().replace("`@everyone`", "").replace("`@here`", "");
+        // コードとして書いたものと、\ でエスケープしたものは通知されない
+        String filtered = message.getContentRaw().replace("`@everyone`", "").replace("`@here`", "")
+                .replace("\\@everyone", "").replace("\\@here", "");
         if(filtered.contains("@everyone") || filtered.contains("@here")
-                || message.getMentionedRoles().stream().anyMatch(role -> role.getName().equalsIgnoreCase("everyone") || role.getName().equalsIgnoreCase("here")))
+                || message.getMentions().getRoles().stream().anyMatch(role -> role.getName().equalsIgnoreCase("everyone") || role.getName().equalsIgnoreCase("here")))
         {
             currentStatus.addStrikes(settings.everyoneStrikes);
             currentStatus.appendReason("Attempted @\u0435veryone/here"); // cyrillic e
@@ -474,40 +513,37 @@ public class AutoMod
         }
     }
     
-    private void runAntiInvite(AutomodSettings settings, AutomodStatus currentStatus, Message message, List<Long> inviteWhitelist)
+    private void runAntiInvite(AutomodSettings settings, AutomodStatus currentStatus, Message message, String text, List<Long> inviteWhitelist)
     {
         if(settings.inviteStrikes <= 0)
             return;
-        List<String> invites = new ArrayList<>();
-        Matcher m = INVITES.matcher(message.getContentRaw());
+        Matcher m = INVITES.matcher(text);
         while(m.find())
-            invites.add(m.group(1));
-        LOG.trace("Found "+invites.size()+" invites.");
-        for(String inviteCode : invites)
         {
-            long gid = inviteResolver.resolve(inviteCode, message.getJDA());
-            LOG.info("Resolving invite in " + message.getGuild().getId() + ": " + inviteCode + " -> " + gid);
-            if(gid != message.getGuild().getIdLong() && !inviteWhitelist.contains(gid))
+            String inviteCode = m.group(1);
+            ResolvedInvite invite = inviteResolver.resolve(inviteCode, message.getJDA());
+            LOG.info("Resolving invite in " + message.getGuild().getId() + ": " + inviteCode + " -> " + invite);
+            if(invite.isAdvertisementIn(message.getGuild().getIdLong(), inviteWhitelist))
             {
                 currentStatus.addStrikes(settings.inviteStrikes);
                 currentStatus.appendReason("Advertising");
                 currentStatus.deleteMessage();
-                break;
+                return;
             }
         }
     }
     
-    private void runAntiReferral(AutomodSettings settings, AutomodStatus currentStatus, Message message)
+    private void runAntiReferral(AutomodSettings settings, AutomodStatus currentStatus, String text)
     {
         if(settings.refStrikes <= 0)
             return;
-        Matcher m = REF.matcher(message.getContentRaw());
+        Matcher m = REF.matcher(text);
         boolean found = false;
         if(m.find())
             found = true;
         else
         {
-            String lower = message.getContentRaw().toLowerCase();
+            String lower = text.toLowerCase();
             for(String reflink: refLinkList)
                 if(lower.contains(reflink))
                 {
@@ -523,13 +559,13 @@ public class AutoMod
         }
     }
     
-    private void runFilters(AutomodSettings settings, AutomodStatus currentStatus, Message message, List<Filter> filters)
+    private void runFilters(AutomodStatus currentStatus, String text, List<Filter> filters)
     {
         if(filters.isEmpty())
             return;
         Filter mostStrikesFilter = null;
         for(Filter filter: filters)
-            if((mostStrikesFilter == null || filter.strikes > mostStrikesFilter.strikes) && filter.test(message.getContentRaw()))
+            if((mostStrikesFilter == null || filter.strikes > mostStrikesFilter.strikes) && filter.test(text))
                 mostStrikesFilter = filter;
         if(mostStrikesFilter != null)
         {
@@ -542,17 +578,66 @@ public class AutoMod
     private void purgeMessages(Guild guild, Predicate<CachedMessage> predicate)
     {
         vortex.getMessageCache().getMessages(guild, predicate).stream()
-                .collect(Collectors.groupingBy(CachedMessage::getTextChannelId)).entrySet().forEach(entry -> 
+                .collect(Collectors.groupingBy(CachedMessage::getChannelId)).entrySet().forEach(entry -> 
         {
             try
             {
-                TextChannel mtc = guild.getTextChannelById(entry.getKey());
-                if(mtc != null)
-                    mtc.purgeMessagesById(entry.getValue().stream().map(CachedMessage::getId).collect(Collectors.toList()));
+                GuildMessageChannel channel = guild.getChannelById(GuildMessageChannel.class, entry.getKey());
+                if(channel != null)
+                    channel.purgeMessagesById(entry.getValue().stream().map(CachedMessage::getId).collect(Collectors.toList()));
             }
             catch(PermissionException ignore) {}
             catch(Exception ex) { LOG.error("Error in purging messages: ", ex); }
         });
+    }
+    
+    /**
+     * チャンネルごとの設定（{spam}、{invites}）を書くトピック。スレッドとフォーラムの投稿は親チャンネルのトピックを使う。
+     */
+    private static String topicOf(GuildMessageChannel channel)
+    {
+        if(channel instanceof ThreadChannel thread)
+        {
+            if(thread.getParentChannel() instanceof StandardGuildMessageChannel parent)
+                return parent.getTopic();
+            return thread.getParentChannel() instanceof IPostContainer forum ? forum.getTopic() : null;
+        }
+        return channel instanceof StandardGuildMessageChannel standard ? standard.getTopic() : null;
+    }
+    
+    /**
+     * 読む人に見える文字列。本文のほかに、本文が空になる形（転送、投票）の中身を含める。
+     */
+    private static String shownText(Message message)
+    {
+        StringBuilder sb = new StringBuilder(message.getContentRaw());
+        message.getMessageSnapshots().forEach(snapshot -> sb.append("\n").append(snapshot.getContentRaw()));
+        MessagePoll poll = message.getPoll();
+        if(poll != null)
+        {
+            sb.append("\n").append(poll.getQuestion().getText());
+            poll.getAnswers().forEach(answer -> sb.append("\n").append(answer.getText()));
+        }
+        return sb.toString();
+    }
+    
+    /**
+     * リンクとキーワードの検査に使う文字列。URLエンコードで隠したリンク（%64%69… など）を見つけるために、デコードした写しを後ろに足す。
+     * 行数や重複の判定には使わない（写しの分だけ行が増え、内容も変わるため）。
+     */
+    private static String withDecodedCopy(String text)
+    {
+        if(text.indexOf('%') == -1)
+            return text;
+        try
+        {
+            String decoded = URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8);
+            return decoded.equals(text) ? text : text + "\n" + decoded;
+        }
+        catch(IllegalArgumentException malformedEncoding)
+        {
+            return text;
+        }
     }
     
     private final static List<String> ZEROWIDTH = Arrays.asList("\u00AD", "\u034F", "\u17B4", "\u17B5", "\u180B", "\u180C", "\u180D", 
@@ -562,20 +647,24 @@ public class AutoMod
         "\uFE09", "\uFE0A", "\uFE0B", "\uFE0C", "\uFE0D", "\uFE0E", "\uFE0F", "\uFEFF", "\uFFF0", "\uFFF1", "\uFFF2", 
         "\uFFF3", "\uFFF4", "\uFFF5", "\uFFF6", "\uFFF7", "\uFFF8");
     
-    private static String condensedContent(Message m)
+    /**
+     * 重複の判定で比べる文字列。本文（見えない文字と繰り返しを除く）に、添付ファイルとスタンプを足したもの。
+     * 添付ファイルは名前だけだと、貼り付けた別々の画像（どれも image.png）が同じに見えるので、サイズも含める。
+     */
+    private static String duplicateKey(Message m, String text)
     {
-        StringBuilder sb = new StringBuilder(m.getContentRaw());
-        m.getAttachments().forEach(at -> sb.append("\n").append(at.getFileName()));
-        try
-        {
-            StringBuilder sb2 = new StringBuilder();
-            sb.chars().filter(c -> !ZEROWIDTH.contains(Character.toString((char)c))).forEach(c -> sb2.append((char)c));
-            return sb2.toString().trim().replaceAll(CONDENSER, "$1");
-        }
-        catch(Exception ex)
-        {
-            return sb.toString().trim();
-        }
+        StringBuilder sb = new StringBuilder(condense(text));
+        m.getAttachments().forEach(at -> sb.append("\n").append(at.getFileName()).append(":").append(at.getSize()));
+        m.getStickers().forEach(sticker -> sb.append("\nsticker:").append(sticker.getId()));
+        return sb.toString().trim();
+    }
+    
+    private static String condense(String text)
+    {
+        StringBuilder visible = new StringBuilder();
+        text.chars().filter(c -> !ZEROWIDTH.contains(Character.toString((char)c))).forEach(c -> visible.append((char)c));
+        String trimmed = visible.toString().trim();
+        return trimmed.length() > CONDENSE_MAX_LENGTH ? trimmed : trimmed.replaceAll(CONDENSER, "$1");
     }
     
     private static OffsetDateTime latestTime(Message m)
@@ -621,7 +710,7 @@ public class AutoMod
         
         private int update(String nextcontent, OffsetDateTime nexttime)
         {
-            if(nextcontent.equals(content) && this.time.plusSeconds(30).isAfter(nexttime))
+            if(nextcontent.equals(content) && this.time.plusSeconds(DUPLICATE_WINDOW_SECONDS).isAfter(nexttime))
             {
                 count++;
                 this.time = nexttime;

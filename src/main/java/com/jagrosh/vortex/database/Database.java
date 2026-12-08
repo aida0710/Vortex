@@ -33,7 +33,6 @@ public class Database extends DatabaseConnector
     public final TempMuteManager tempmutes;
     public final TempBanManager tempbans;
     public final TempSlowmodeManager tempslowmodes;
-    public final PremiumManager premium;
     public final InviteWhitelistManager inviteWhitelist;
     public final FilterManager filters;
     
@@ -50,7 +49,6 @@ public class Database extends DatabaseConnector
         tempmutes = new TempMuteManager(this);
         tempbans = new TempBanManager(this);
         tempslowmodes = new TempSlowmodeManager(this);
-        premium = new PremiumManager(this);
         inviteWhitelist = new InviteWhitelistManager(this);
         filters = new FilterManager(this);
         

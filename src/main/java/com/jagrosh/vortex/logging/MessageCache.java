@@ -1,5 +1,5 @@
 /*
- * Copyright 2017 John Grosh (jagrosh).
+ * Copyright 2018 John Grosh (jagrosh).
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,17 +16,23 @@
 package com.jagrosh.vortex.logging;
 
 import com.jagrosh.vortex.utils.FixedCache;
-import com.jagrosh.vortex.managers.MultiBotManager;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import net.dv8tion.jda.api.entities.*;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.ISnowflake;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Message.Attachment;
+import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
+import net.dv8tion.jda.api.entities.sticker.StickerItem;
 import net.dv8tion.jda.api.sharding.ShardManager;
 
 /**
+ * 編集・削除のログに元の内容を出すための、サーバーごとのメッセージの控え。
+ * イベントは複数のシャードのスレッドから届くので、公開メソッドは同期している。
  *
  * @author John Grosh (john.a.grosh@gmail.com)
  */
@@ -35,32 +41,32 @@ public class MessageCache
     private final static int SIZE = 1000;
     private final HashMap<Long,FixedCache<Long,CachedMessage>> cache = new HashMap<>();
     
-    public CachedMessage putMessage(Message m)
+    public synchronized CachedMessage putMessage(Message m)
     {
-        if(!cache.containsKey(m.getGuild().getIdLong()))
-            cache.put(m.getGuild().getIdLong(), new FixedCache<>(SIZE));
-        return cache.get(m.getGuild().getIdLong()).put(m.getIdLong(), new CachedMessage(m));
+        return cache.computeIfAbsent(m.getGuild().getIdLong(), guildId -> new FixedCache<>(SIZE))
+                .put(m.getIdLong(), new CachedMessage(m));
     }
     
-    public CachedMessage pullMessage(Guild guild, long messageId)
+    public synchronized CachedMessage pullMessage(Guild guild, long messageId)
     {
-        if(!cache.containsKey(guild.getIdLong()))
-            return null;
-        return cache.get(guild.getIdLong()).pull(messageId);
+        FixedCache<Long,CachedMessage> guildCache = cache.get(guild.getIdLong());
+        return guildCache == null ? null : guildCache.pull(messageId);
     }
     
-    public List<CachedMessage> getMessages(Guild guild, Predicate<CachedMessage> predicate)
+    public synchronized List<CachedMessage> getMessages(Guild guild, Predicate<CachedMessage> predicate)
     {
-        if(!cache.containsKey(guild.getIdLong()))
-            return Collections.EMPTY_LIST;
-        return cache.get(guild.getIdLong()).getValues().stream().filter(predicate).collect(Collectors.toList());
+        FixedCache<Long,CachedMessage> guildCache = cache.get(guild.getIdLong());
+        if(guildCache == null)
+            return Collections.emptyList();
+        return guildCache.getValues().stream().filter(predicate).collect(Collectors.toList());
     }
     
     public class CachedMessage implements ISnowflake
     {
-        private final String content, username, discriminator;
+        private final String content, username;
         private final long id, author, channel, guild;
         private final List<Attachment> attachments;
+        private final List<String> stickerNames;
         
         private CachedMessage(Message message)
         {
@@ -68,10 +74,10 @@ public class MessageCache
             id = message.getIdLong();
             author = message.getAuthor().getIdLong();
             username = message.getAuthor().getName();
-            discriminator = message.getAuthor().getDiscriminator();
             channel = message.getChannel().getIdLong();
             guild = message.isFromGuild() ? message.getGuild().getIdLong() : 0L;
             attachments = message.getAttachments();
+            stickerNames = message.getStickers().stream().map(StickerItem::getName).collect(Collectors.toList());
         }
         
         public String getContentRaw()
@@ -84,9 +90,9 @@ public class MessageCache
             return attachments;
         }
         
-        public User getAuthor(MultiBotManager botManager)
+        public List<String> getStickerNames()
         {
-            return botManager.getUserById(author);
+            return stickerNames;
         }
         
         public User getAuthor(ShardManager shardManager)
@@ -99,51 +105,29 @@ public class MessageCache
             return username;
         }
         
-        public String getDiscriminator()
-        {
-            return discriminator;
-        }
-        
         public long getAuthorId()
         {
             return author;
         }
         
-        public TextChannel getTextChannel(MultiBotManager botManager)
-        {
-            if (guild == 0L)
-                return null;
-            Guild g = botManager.getGuildById(guild);
-            if (g == null)
-                return null;
-            return g.getTextChannelById(channel);
-        }
-        
-        public TextChannel getTextChannel(ShardManager shardManager)
-        {
-            if (guild == 0L)
-                return null;
-            Guild g = shardManager.getGuildById(guild);
-            if (g == null)
-                return null;
-            return g.getTextChannelById(channel);
-        }
-        
-        public long getTextChannelId()
+        public long getChannelId()
         {
             return channel;
         }
         
-        public TextChannel getTextChannel(Guild guild)
+        /**
+         * @return メッセージがあったチャンネル（テキスト・スレッド・フォーラムの投稿・ボイスチャンネル内チャットなど）。
+         *         チャンネルやサーバーが既に無ければnull
+         */
+        public GuildMessageChannel getChannel(ShardManager shardManager)
         {
-            return guild.getTextChannelById(channel);
+            Guild g = getGuild(shardManager);
+            return g == null ? null : getChannel(g);
         }
         
-        public Guild getGuild(MultiBotManager botManager)
+        public GuildMessageChannel getChannel(Guild guild)
         {
-            if (guild == 0L)
-                return null;
-            return botManager.getGuildById(guild);
+            return guild.getChannelById(GuildMessageChannel.class, channel);
         }
         
         public Guild getGuild(ShardManager shardManager)
