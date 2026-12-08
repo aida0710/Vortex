@@ -277,6 +277,9 @@ public class GuildSettingsDataManager extends DataManager
         });
     }
     
+    /**
+     * @param zone ログの時刻に使うタイムゾーン。nullなら既定のタイムゾーンに戻す
+     */
     public void setTimezone(Guild guild, ZoneId zone)
     {
         invalidateCache(guild);
@@ -284,14 +287,14 @@ public class GuildSettingsDataManager extends DataManager
         {
             if(rs.next())
             {
-                TIMEZONE.updateValue(rs, zone.getId());
+                TIMEZONE.updateValue(rs, zone==null ? null : zone.getId());
                 rs.updateRow();
             }
             else
             {
                 rs.moveToInsertRow();
                 GUILD_ID.updateValue(rs, guild.getIdLong());
-                TIMEZONE.updateValue(rs, zone.getId());
+                TIMEZONE.updateValue(rs, zone==null ? null : zone.getId());
                 rs.insertRow();
             }
         });

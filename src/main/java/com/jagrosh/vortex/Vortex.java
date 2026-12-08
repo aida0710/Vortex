@@ -19,7 +19,9 @@ import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
 import com.jagrosh.vortex.commands.SlashCommand;
+import com.jagrosh.vortex.commands.automod.*;
 import com.jagrosh.vortex.commands.moderation.*;
+import com.jagrosh.vortex.commands.settings.*;
 import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.logging.BasicLogger;
 import com.jagrosh.vortex.logging.MessageCache;
@@ -109,6 +111,16 @@ public class Vortex
         commands.add(new SlowmodeCommand(this));
         commands.add(new VoiceKickCommand(this));
         commands.add(new VoiceMoveCommand(this));
+        commands.add(new SettingsCommand(this));
+        commands.add(new LogChannelCommand(this));
+        commands.add(new TimezoneCommand(this));
+        commands.add(new RoleSettingCommand(this, false));
+        commands.add(new RoleSettingCommand(this, true));
+        commands.add(new PunishmentCommand(this));
+        commands.add(new AutomodCommand(this));
+        commands.add(new FilterCommand(this));
+        commands.add(new IgnoreCommand(this));
+        commands.add(new InviteWhitelistCommand(this));
         return commands;
     }
     

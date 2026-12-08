@@ -113,6 +113,14 @@ public class AutoMod
         this.refLinkList = OtherUtil.readLines("referral_domains");
     }
     
+    /**
+     * @return リンクのリダイレクト先を調べる外部サービスが設定されていればtrue
+     */
+    public boolean canResolveLinks()
+    {
+        return urlResolver instanceof ActiveURLResolver;
+    }
+    
     public Usage getUsage()
     {
         return usage;
