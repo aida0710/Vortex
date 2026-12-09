@@ -9,8 +9,9 @@ Vortex
 Copyright 2016-2021 John Grosh (jagrosh)
 
 This is a modified version. Files that are new in this repository carry the
-copyright notice of Masaki Aida. Files modified from Vortex carry both
-notices. Changes made in this repository include:
+copyright notice of Masaki Aida. Files modified from Vortex, and files that
+rewrite a part of Vortex under a new name (such as the slash commands that
+replace its prefixed commands), carry both notices. Changes made in this repository include:
 
 - Migrated from a fork of JDA 4.4.1 to upstream JDA 6, and to Java 21
 - Replaced prefixed text commands with slash commands

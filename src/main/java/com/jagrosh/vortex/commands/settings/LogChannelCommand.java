@@ -1,4 +1,5 @@
 /*
+ * Copyright 2016-2021 John Grosh (jagrosh).
  * Copyright 2026 Masaki Aida.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");

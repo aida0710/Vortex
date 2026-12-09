@@ -4,10 +4,10 @@ WORKDIR /build
 COPY pom.xml .
 # 依存の取得を、ソースの変更と別の層にする（ソースだけ変えたときに取得し直さない）。
 # プラグインは、短い名前（dependency:）でなく完全な名前で指定する。短い名前は、全部の取得先に名前の一覧を
-# 問い合わせて解決するので、取得先の1つの応答が遅いと時間切れで失敗する
-RUN mvn -B -q -Dmaven.wagon.http.retryHandler.count=3 org.apache.maven.plugins:maven-dependency-plugin:3.8.1:go-offline
+# 問い合わせて解決するので、その応答が遅いと時間切れで失敗する（「No plugin found for prefix 'dependency'」）
+RUN mvn -B -q org.apache.maven.plugins:maven-dependency-plugin:3.8.1:go-offline
 COPY src src
-RUN mvn -B -q -Dmaven.wagon.http.retryHandler.count=3 package -DskipTests
+RUN mvn -B -q package -DskipTests
 
 # 設定画面（React）のビルド用
 FROM node:24-slim AS web
