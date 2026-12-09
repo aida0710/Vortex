@@ -110,3 +110,5 @@ docker compose start
 ボリュームの名前の先頭（`vortex_`）は、Composeのプロジェクト名（既定ではディレクトリの名前）で変わります。`docker volume ls`で確かめてください。
 
 サーバーごとの設定は、`/export`でJSONファイルとしても取り出せます。
+
+`/backup`で作った、サーバーの構成の控えは、同じボリュームの`data/backups/`にあります。

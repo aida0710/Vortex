@@ -17,6 +17,8 @@ package com.jagrosh.vortex;
 
 import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.automod.BotGate;
+import com.jagrosh.vortex.backup.BackupStore;
+import java.nio.file.Path;
 import com.jagrosh.vortex.automod.NukeWatcher;
 import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
@@ -59,6 +61,9 @@ import net.dv8tion.jda.api.utils.cache.CacheFlag;
  */
 public class Vortex
 {
+    // サーバーの構成の控えを置く場所。データベースと同じ data ディレクトリ（Dockerではボリューム）の中
+    private final static Path BACKUP_DIRECTORY = Path.of("data", "backups");
+    
     private final static String CONFIG_FILE = "application.conf";
     // 定期処理とリンク解決に使うスレッド数。AutoModのリンク解決が同時に走っても詰まらない程度
     private final static int THREADPOOL_SIZE = 16;
@@ -77,6 +82,7 @@ public class Vortex
     private final StrikeHandler strikehandler;
     private final NukeWatcher nukeWatcher;
     private final BotGate botGate;
+    private final BackupStore backupStore;
     private final ModerationService moderation;
     private final GuildConfigService guildConfig;
     private final Messages messageCatalog = new Messages();
@@ -103,6 +109,7 @@ public class Vortex
         strikehandler = new StrikeHandler(this);
         nukeWatcher = new NukeWatcher(this);
         botGate = new BotGate(this);
+        backupStore = new BackupStore(BACKUP_DIRECTORY);
         moderation = new ModerationService(this);
         guildConfig = new GuildConfigService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
@@ -160,6 +167,7 @@ public class Vortex
         commands.add(new AnnounceCommand(vortex));
         commands.add(new AuditCommand(vortex));
         commands.add(new LookupCommand(vortex));
+        commands.add(new BackupCommand(vortex));
         commands.addAll(ToolCommands.all(vortex));
         commands.addAll(InfoCommands.all(vortex));
         commands.add(new LanguageCommand(vortex));
@@ -216,6 +224,11 @@ public class Vortex
     public BotGate getBotGate()
     {
         return botGate;
+    }
+    
+    public BackupStore getBackupStore()
+    {
+        return backupStore;
     }
     
     public ModerationService getModerationService()

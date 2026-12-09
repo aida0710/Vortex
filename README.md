@@ -88,7 +88,7 @@ Discordで`/`を入力すると一覧が出ます。引数の説明は[コマン
 - 設定: `/settings` `/language` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
 - AutoMod: `/automod` `/filter` `/ignore` `/invitewhitelist`
 - 守りの設定: `/joingate` `/honeypot` `/nukealert` `/botgate`
-- ツール: `/audit` `/lookup` `/dehoist` `/export` `/inviteprune` `/reload`
+- ツール: `/audit` `/lookup` `/backup` `/dehoist` `/export` `/inviteprune` `/reload`
 - 情報: `/about` `/ping` `/serverinfo` `/userinfo` `/roleinfo`
 
 設定のコマンドは「サーバー管理」の権限を持つ人が使えます。処罰のコマンドは、対応する権限（BANなら「メンバーをBAN」）を持つ人か、`/modrole`で設定したモデレーターロールの人が使えます。モデレーターロールの人にコマンドを表示するには、サーバー設定の「連携サービス」で、そのロールにコマンドを許可してください。
