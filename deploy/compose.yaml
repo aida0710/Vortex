@@ -9,7 +9,6 @@ services:
   vortex:
     build:
       context: https://github.com/aida0710/mochi-vortex.git#${VORTEX_VERSION:-master}
-    image: mochi-vortex:${VORTEX_VERSION:-master}
     restart: unless-stopped
     env_file: .env
     environment:
