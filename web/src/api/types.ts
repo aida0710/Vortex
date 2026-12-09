@@ -1,0 +1,62 @@
+// サーバー（GuildConfigApi.java）とやり取りする設定の形。IDはすべて文字列。
+
+export type User = { id: string; name: string; avatarUrl: string };
+
+export type GuildSummary = { id: string; name: string; iconUrl: string | null; memberCount: number };
+
+export type ChannelOption = { id: string; name: string; type: string; canHoldLog: boolean };
+
+export type RoleOption = { id: string; name: string; color: string | null };
+
+export const LOG_TYPES = ['mod', 'message', 'server', 'voice', 'avatar'] as const;
+export type LogType = (typeof LOG_TYPES)[number];
+
+export type GeneralConfig = {
+  moderatorRoleId: string | null;
+  mutedRoleId: string | null;
+  timezone: string;
+  /** ログの種類から出力先のチャンネルIDへの対応。出していない種類は入らない */
+  logChannels: Partial<Record<LogType, string>>;
+};
+
+/** 0（dehoistCharacter は空文字）は、その検査が無効であることを表す */
+export type AutomodConfig = {
+  inviteStrikes: number;
+  referralStrikes: number;
+  copypastaStrikes: number;
+  everyoneStrikes: number;
+  maxLines: number;
+  maxMentions: number;
+  maxRoleMentions: number;
+  duplicateStrikes: number;
+  duplicateDeleteThreshold: number;
+  duplicateStrikeThreshold: number;
+  dehoistCharacter: string;
+  raidJoins: number;
+  raidSeconds: number;
+  resolveLinks: boolean;
+};
+
+export const PUNISHMENT_ACTIONS = ['MUTE', 'KICK', 'SOFTBAN', 'SILENTBAN', 'BAN'] as const;
+export type PunishmentAction = (typeof PUNISHMENT_ACTIONS)[number];
+
+/** minutes は MUTE と BAN の期間（分）。0 は無期限 */
+export type Punishment = { strikes: number; action: PunishmentAction; minutes: number };
+
+export type FilterDefinition = { name: string; strikes: number; content: string };
+
+export type IgnoreConfig = { roleIds: string[]; channelIds: string[] };
+
+export type GuildConfig = {
+  guild: GuildSummary;
+  channels: ChannelOption[];
+  roles: RoleOption[];
+  general: GeneralConfig;
+  automod: AutomodConfig;
+  punishments: Punishment[];
+  filters: FilterDefinition[];
+  ignores: IgnoreConfig;
+  inviteWhitelist: string[];
+  canResolveLinks: boolean;
+  raidMode: boolean;
+};

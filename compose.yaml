@@ -6,6 +6,14 @@ services:
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
       VORTEX_OWNER_ID: ${VORTEX_OWNER_ID:-}
+      # Webの設定画面（使うときだけ .env に書く）
+      VORTEX_WEB_ENABLED: ${VORTEX_WEB_ENABLED:-false}
+      VORTEX_WEB_PUBLIC_URL: ${VORTEX_WEB_PUBLIC_URL:-http://localhost:8080}
+      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+    ports:
+      # 外には直接開けない。HTTPSを終端するリバースプロキシから中継する
+      - "127.0.0.1:8080:8080"
     volumes:
       - vortex-data:/app/data
       - vortex-logs:/app/logs

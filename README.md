@@ -48,6 +48,27 @@ owner-id = "自分のユーザーID"
 
 データベースはH2で、既定では`./data/vortex-db`に作られます。
 
+## Webの設定画面
+
+ブラウザから、サーバーごとの設定（ログの出力先、ロール、処罰、AutoMod、フィルターなど）を変更できます。Discordでログインし、自分が「サーバー管理」の権限を持つサーバーだけを扱えます。既定では無効です。
+
+1. Developer Portalの「OAuth2」ページで、Redirectsに`公開するURL/auth/callback`を登録します。
+2. 同じページのClient Secretを控えます。
+3. 次の環境変数を足して起動します（Dockerなら`.env`に書きます）。
+
+```sh
+VORTEX_WEB_ENABLED=true
+VORTEX_WEB_PUBLIC_URL=https://vortex.example.com
+DISCORD_APPLICATION_ID=アプリケーションID
+DISCORD_CLIENT_SECRET=Client Secret
+```
+
+BotのHTTPサーバーは8080番で待ち受けます。HTTPSの終端は、手前に置くリバースプロキシ（nginxなど）で行ってください。`compose.yaml`は8080番を`127.0.0.1`にだけ開きます。
+
+画面のソースは`web/`にあります（React + Vite + TypeScript）。Dockerを使わない場合は、`web/`で`npm ci && npm run build`を実行し、できた`web/dist`があるディレクトリでBotを起動します。開発中は`npm run dev`で、APIを`localhost:8080`のBotへ中継します。
+
+## 招待
+
 Botをサーバーに招待するURLは次の形です。`CLIENT_ID`はアプリケーションIDに置き換えてください。
 
 ```
