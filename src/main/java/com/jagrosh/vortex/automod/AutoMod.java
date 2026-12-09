@@ -68,6 +68,9 @@ public class AutoMod
     // 自動レイドモードを、最後の参加からこの秒数で解除する
     private static final int RAIDMODE_QUIET_SECONDS = 120;
     
+    // 名前の違反で処罰したスレッドを覚えておく数。作成から最初のメッセージが届くまでの間だけ要る
+    private static final int PUNISHED_THREADS_REMEMBERED = 200;
+    
     private static final Pattern INVITES = Pattern.compile("discord\\s?(?:(?:\\.|dot|\\(\\.\\)|\\(dot\\))\\s?gg|(?:app)?\\s?\\.\\s?com\\s?\\/\\s?invite)\\s?\\/\\s?([A-Z0-9-]{2,"+INVITE_CODE_MAX_LENGTH+"})",
             Pattern.CASE_INSENSITIVE);
     
@@ -87,6 +90,8 @@ public class AutoMod
     private final InviteResolver inviteResolver = new InviteResolver();
     private final CopypastaResolver copypastaResolver = new CopypastaResolver();
     private final FixedCache<String,DupeStatus> spams = new FixedCache<>(3000);
+    // 名前の違反で処罰したスレッドのID。そのスレッドの最初のメッセージを二重に処罰しないために覚えておく
+    private final FixedCache<Long,Boolean> punishedThreadNames = new FixedCache<>(PUNISHED_THREADS_REMEMBERED);
     private final HashMap<Long,OffsetDateTime> latestGuildJoin = new HashMap<>();
     private final Usage usage = new Usage();
     
@@ -295,6 +300,10 @@ public class AutoMod
         if(!shouldPerformAutomod(message.getMember(), channel))
             return;
         
+        // スレッド名の違反で既に処罰したスレッド（フォーラムの投稿は、作成と最初のメッセージが続けて届く）
+        if(wasPunishedForName(channel.getIdLong()))
+            return;
+        
         //get the settings
         AutomodSettings settings = vortex.getDatabase().automod.getSettings(message.getGuild());
         if(settings==null)
@@ -326,7 +335,7 @@ public class AutoMod
         }
         if(preventInvites)
         {
-            runAntiInvite(settings, currentStatus, message, linkText, inviteWhitelist);
+            runAntiInvite(settings, currentStatus, message.getGuild(), linkText, inviteWhitelist);
         }
         if(!isEdit)
         {
@@ -409,6 +418,53 @@ public class AutoMod
                             latestTime(message), message.getAuthor(), rstrikeTotal, rreason);
                     }
                 });
+        }
+    }
+    
+    /**
+     * スレッド名（フォーラムの投稿のタイトル）の検査。招待・リファラル・コピペ・フィルターを、メッセージと同じ設定で調べる。
+     *
+     * @param responsible 名前を付けた人（スレッドの作成者、または名前を変えた人）
+     * @return 違反していて、responsible にストライクを与えたならtrue。呼び出し側がスレッドを削除するか名前を戻す
+     */
+    public boolean punishThreadName(ThreadChannel thread, Member responsible)
+    {
+        if(!shouldPerformAutomod(responsible, thread))
+            return false;
+        Guild guild = thread.getGuild();
+        AutomodSettings settings = vortex.getDatabase().automod.getSettings(guild);
+        if(settings==null)
+            return false;
+        String topic = topicOf(thread);
+        boolean preventSpam = topic==null || !topic.toLowerCase().contains("{spam}");
+        boolean preventInvites = topic==null || !topic.toLowerCase().contains("{invites}");
+        String name = withDecodedCopy(thread.getName());
+        
+        AutomodStatus status = new AutomodStatus();
+        if(preventSpam)
+            runAntiCopypasta(settings, status, name);
+        if(preventInvites)
+            runAntiInvite(settings, status, guild, name, vortex.getDatabase().inviteWhitelist.readWhitelist(guild));
+        runAntiReferral(settings, status, name);
+        runFilters(status, name, vortex.getDatabase().filters.getFilters(guild));
+        if(status.strikeTotal <= 0)
+            return false;
+        
+        usage.increment(guild.getIdLong());
+        synchronized(punishedThreadNames)
+        {
+            punishedThreadNames.put(thread.getIdLong(), Boolean.TRUE);
+        }
+        vortex.getStrikeHandler().applyStrikes(guild.getSelfMember(), OffsetDateTime.now(), responsible.getUser(), 
+                status.strikeTotal, status.reason.toString().substring(2) + " (thread title)");
+        return true;
+    }
+    
+    private boolean wasPunishedForName(long channelId)
+    {
+        synchronized(punishedThreadNames)
+        {
+            return punishedThreadNames.contains(channelId);
         }
     }
     
@@ -521,7 +577,7 @@ public class AutoMod
         }
     }
     
-    private void runAntiInvite(AutomodSettings settings, AutomodStatus currentStatus, Message message, String text, List<Long> inviteWhitelist)
+    private void runAntiInvite(AutomodSettings settings, AutomodStatus currentStatus, Guild guild, String text, List<Long> inviteWhitelist)
     {
         if(settings.inviteStrikes <= 0)
             return;
@@ -529,9 +585,9 @@ public class AutoMod
         while(m.find())
         {
             String inviteCode = m.group(1);
-            ResolvedInvite invite = inviteResolver.resolve(inviteCode, message.getJDA());
-            LOG.info("Resolving invite in " + message.getGuild().getId() + ": " + inviteCode + " -> " + invite);
-            if(invite.isAdvertisementIn(message.getGuild().getIdLong(), inviteWhitelist))
+            ResolvedInvite invite = inviteResolver.resolve(inviteCode, guild.getJDA());
+            LOG.info("Resolving invite in " + guild.getId() + ": " + inviteCode + " -> " + invite);
+            if(invite.isAdvertisementIn(guild.getIdLong(), inviteWhitelist))
             {
                 currentStatus.addStrikes(settings.inviteStrikes);
                 currentStatus.appendReason("Advertising");

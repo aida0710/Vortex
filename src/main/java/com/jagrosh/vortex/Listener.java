@@ -22,11 +22,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import net.dv8tion.jda.api.JDA.ShardInfo;
+import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.audit.ActionType;
+import net.dv8tion.jda.api.audit.AuditLogKey;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.events.GenericEvent;
+import net.dv8tion.jda.api.events.channel.ChannelCreateEvent;
+import net.dv8tion.jda.api.events.channel.update.ChannelUpdateNameEvent;
 import net.dv8tion.jda.api.events.channel.update.ChannelUpdateSlowmodeEvent;
 import net.dv8tion.jda.api.events.guild.GuildBanEvent;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
@@ -61,6 +68,9 @@ public class Listener implements EventListener
     // Discordは埋め込みの取り直しなどで、編集されていない古いメッセージの更新イベントも送ってくる
     private final static Duration RECENT_EDIT_WINDOW = Duration.ofMinutes(1);
     
+    // スレッドの名前を変えた人を探すときに見る、監査ログの直近の件数
+    private final static int RENAME_AUDIT_LOG_ENTRIES = 5;
+    
     private final Vortex vortex;
     private final List<String> pruneTerms;
     
@@ -81,6 +91,16 @@ public class Listener implements EventListener
             onMessageDelete(deleted);
         else if (event instanceof MessageBulkDeleteEvent bulkDeleted)
             onMessageBulkDelete(bulkDeleted);
+        else if (event instanceof ChannelCreateEvent created)
+        {
+            if(created.getChannelType().isThread())
+                onThreadCreate(created.getChannel().asThreadChannel());
+        }
+        else if (event instanceof ChannelUpdateNameEvent renamed)
+        {
+            if(renamed.getChannelType().isThread())
+                onThreadRename(renamed.getChannel().asThreadChannel(), renamed.getOldValue());
+        }
         else if (event instanceof GuildMemberJoinEvent joined)
         {
             // Log the join
@@ -234,6 +254,46 @@ public class Listener implements EventListener
                 .collect(Collectors.toList());
         GuildMessageChannel channel = event.getChannel();
         vortex.getBasicLogger().logMessageBulkDelete(logged, event.getMessageIds().size(), channel);
+    }
+    
+    /**
+     * 名前が違反しているスレッド（フォーラムの投稿）は、作成者にストライクを与えて削除する。
+     */
+    private void onThreadCreate(ThreadChannel thread)
+    {
+        Member owner = thread.getOwner();
+        if(owner == null || owner.getUser().isBot())
+            return;
+        if(!vortex.getAutoMod().punishThreadName(thread, owner))
+            return;
+        if(thread.getGuild().getSelfMember().hasPermission(thread, Permission.MANAGE_THREADS))
+            thread.delete().reason("Automod").queue(success -> {}, failure -> {});
+    }
+    
+    /**
+     * 名前が違反する形に変えられたスレッドは、変えた人にストライクを与えて元の名前に戻す
+     * （メッセージの溜まったスレッドを丸ごと消さないため、削除はしない）。
+     * 誰が変えたかはイベントに入っていないので、監査ログで確かめる。分からなければ何もしない。
+     */
+    private void onThreadRename(ThreadChannel thread, String oldName)
+    {
+        Guild guild = thread.getGuild();
+        if(!guild.getSelfMember().hasPermission(Permission.VIEW_AUDIT_LOGS))
+            return;
+        guild.retrieveAuditLogs().type(ActionType.THREAD_UPDATE).limit(RENAME_AUDIT_LOG_ENTRIES).queue(entries -> 
+        {
+            Member renamer = entries.stream()
+                    .filter(entry -> entry.getTargetIdLong() == thread.getIdLong() && entry.getChangeByKey(AuditLogKey.THREAD_NAME) != null)
+                    .findFirst()
+                    .map(entry -> guild.getMemberById(entry.getUserIdLong()))
+                    .orElse(null);
+            if(renamer == null || renamer.getUser().isBot())
+                return;
+            if(!vortex.getAutoMod().punishThreadName(thread, renamer))
+                return;
+            if(oldName != null && guild.getSelfMember().hasPermission(thread, Permission.MANAGE_THREADS))
+                thread.getManager().setName(oldName).reason("Automod").queue(success -> {}, failure -> {});
+        }, failure -> {});
     }
     
     private void dehoistInMutualGuilds(List<Guild> guilds, long userId)
