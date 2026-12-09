@@ -15,6 +15,9 @@
  */
 package com.jagrosh.vortex.automod;
 
+import java.time.Duration;
+import com.jagrosh.vortex.utils.LogUtil;
+import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.database.managers.AutomodManager;
@@ -162,10 +165,33 @@ public class AutoMod
         vortex.getModLogger().postRaidmodeCase(moderator, now, false, reason);
     }
     
+    /**
+     * @return 参加時の検査（アカウントの古さ、アイコンの有無）で弾いて、キックしたならtrue
+     */
+    private boolean kickedByJoinGate(GuildMemberJoinEvent event)
+    {
+        Guild guild = event.getGuild();
+        ProtectionSettings protection = vortex.getDatabase().protection.getSettings(guild);
+        if(!protection.hasJoinGate() || !guild.getSelfMember().hasPermission(Permission.KICK_MEMBERS))
+            return false;
+        Duration accountAge = Duration.between(event.getUser().getTimeCreated(), OffsetDateTime.now());
+        JoinGate.Rejection rejection = JoinGate.rejectionOf(accountAge, event.getUser().getAvatarId() != null, protection);
+        if(rejection == null)
+            return false;
+        Localizer t = vortex.localizer(guild);
+        String audit = LogUtil.auditReasonFormat(guild.getSelfMember(), t.text("joingate.reason." + rejection.key));
+        OtherUtil.safeDM(event.getUser(), t.text("dm.joingate." + rejection.key, guild.getName(), protection.minAccountAgeHours()), true, 
+                () -> guild.kick(event.getMember()).reason(audit).queue(success -> {}, failure -> {}));
+        return true;
+    }
+    
     public void memberJoin(GuildMemberJoinEvent event)
     {
         // completely ignore bots for raidmode
         if(event.getMember().getUser().isBot())
+            return;
+        
+        if(kickedByJoinGate(event))
             return;
         
         boolean inRaidMode = vortex.getDatabase().settings.getSettings(event.getGuild()).isInRaidMode();
@@ -302,6 +328,9 @@ public class AutoMod
         
         //ignore users with Manage Messages, Kick Members, Ban Members, Manage Server, or anyone the bot can't interact with
         if(!shouldPerformAutomod(message.getMember(), channel))
+            return;
+        
+        if(punishedForHoneypot(message))
             return;
         
         // スレッド名の違反で既に処罰したスレッド（フォーラムの投稿は、作成と最初のメッセージが続けて届く）
@@ -634,6 +663,24 @@ public class AutoMod
             currentStatus.appendReason("automod.reason.referral");
             currentStatus.deleteMessage();
         }
+    }
+    
+    /**
+     * @return ハニーポットのチャンネル（その中のスレッドを含む）への投稿で、削除してストライクを与えたならtrue
+     */
+    private boolean punishedForHoneypot(Message message)
+    {
+        ProtectionSettings protection = vortex.getDatabase().protection.getSettings(message.getGuild());
+        if(!protection.hasHoneypot())
+            return false;
+        GuildMessageChannel channel = message.getGuildChannel();
+        long containerId = channel instanceof ThreadChannel thread ? thread.getParentChannel().getIdLong() : channel.getIdLong();
+        if(containerId != protection.honeypotChannelId())
+            return false;
+        message.delete().reason("Automod").queue(success -> {}, failure -> {});
+        vortex.getStrikeHandler().applyStrikes(message.getGuild().getSelfMember(), latestTime(message), message.getAuthor(), 
+                protection.honeypotStrikes(), vortex.localizer(message.getGuild()).text("automod.reason.honeypot"));
+        return true;
     }
     
     private void runSpamRules(AutomodStatus currentStatus, Message message, String text, boolean isEdit)

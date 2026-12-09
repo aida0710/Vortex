@@ -16,6 +16,7 @@
 package com.jagrosh.vortex;
 
 import com.jagrosh.vortex.automod.AutoMod;
+import com.jagrosh.vortex.automod.NukeWatcher;
 import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
 import com.jagrosh.vortex.commands.SlashCommand;
@@ -73,6 +74,7 @@ public class Vortex
     private final MessageCache messages;
     private final AutoMod automod;
     private final StrikeHandler strikehandler;
+    private final NukeWatcher nukeWatcher;
     private final ModerationService moderation;
     private final GuildConfigService guildConfig;
     private final Messages messageCatalog = new Messages();
@@ -97,6 +99,7 @@ public class Vortex
         messages = new MessageCache();
         automod = new AutoMod(this, config);
         strikehandler = new StrikeHandler(this);
+        nukeWatcher = new NukeWatcher(this);
         moderation = new ModerationService(this);
         guildConfig = new GuildConfigService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
@@ -157,6 +160,7 @@ public class Vortex
         commands.addAll(ToolCommands.all(vortex));
         commands.addAll(InfoCommands.all(vortex));
         commands.add(new LanguageCommand(vortex));
+        commands.addAll(ProtectionCommands.all(vortex));
         return commands;
     }
     
@@ -199,6 +203,11 @@ public class Vortex
     public StrikeHandler getStrikeHandler()
     {
         return strikehandler;
+    }
+    
+    public NukeWatcher getNukeWatcher()
+    {
+        return nukeWatcher;
     }
     
     public ModerationService getModerationService()

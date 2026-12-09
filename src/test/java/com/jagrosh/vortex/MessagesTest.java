@@ -13,6 +13,7 @@
  */
 package com.jagrosh.vortex;
 
+import com.jagrosh.vortex.automod.JoinGate;
 import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.commands.CommandDescriptions;
 import com.jagrosh.vortex.commands.SlashCommand;
@@ -127,6 +128,11 @@ public class MessagesTest
             keys.add("logverb." + action.name());
         for(LogType type: LogType.values())
             keys.add("log." + type.key + ".name");
+        for(JoinGate.Rejection rejection: JoinGate.Rejection.values())
+        {
+            keys.add("joingate.reason." + rejection.key);
+            keys.add("dm.joingate." + rejection.key);
+        }
         for(SpamRule rule: SpamRule.values())
         {
             keys.add("automod.reason." + rule.key);

@@ -38,6 +38,7 @@ import net.dv8tion.jda.api.events.channel.update.ChannelUpdateSlowmodeEvent;
 import net.dv8tion.jda.api.events.guild.GuildBanEvent;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.events.guild.GuildUnbanEvent;
+import net.dv8tion.jda.api.events.guild.GuildAuditLogEntryCreateEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberJoinEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRoleAddEvent;
@@ -100,6 +101,10 @@ public class Listener implements EventListener
         {
             if(renamed.getChannelType().isThread())
                 onThreadRename(renamed.getChannel().asThreadChannel(), renamed.getOldValue());
+        }
+        else if (event instanceof GuildAuditLogEntryCreateEvent auditLogged)
+        {
+            vortex.getNukeWatcher().onAuditLogEntry(auditLogged);
         }
         else if (event instanceof GuildMemberJoinEvent joined)
         {

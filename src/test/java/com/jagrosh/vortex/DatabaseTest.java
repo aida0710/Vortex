@@ -18,6 +18,7 @@ package com.jagrosh.vortex;
 import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.config.SpamRuleSetting;
 import com.jagrosh.vortex.database.Database;
+import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
 import java.lang.reflect.Proxy;
 import net.dv8tion.jda.api.entities.Guild;
 import org.junit.Test;
@@ -51,6 +52,23 @@ public class DatabaseTest
         database.spamRules.setRule(guild, SpamRule.EMOJIS, SpamRuleSetting.DISABLED);
         assertFalse(database.spamRules.getRules(guild).containsKey(SpamRule.EMOJIS));
         assertTrue(database.spamRules.getRules(guildWithId(5678L)).isEmpty());
+        database.shutdown();
+    }
+    
+    @Test
+    public void protectionSettingsKeepTheValuesOfOtherFeatures() throws Exception
+    {
+        Database database = new Database("mem:vortex-protection", "sa", "");
+        Guild guild = guildWithId(1234L);
+        assertFalse(database.protection.getSettings(guild).hasJoinGate());
+        
+        database.protection.setJoinGate(guild, 24, true);
+        database.protection.setHoneypot(guild, 99L, 3);
+        database.protection.setNukeAlertActions(guild, 10);
+        assertEquals(new ProtectionSettings(24, true, 99L, 3, 10), database.protection.getSettings(guild));
+        
+        database.protection.setHoneypot(guild, 0L, 0);
+        assertEquals(new ProtectionSettings(24, true, 0L, 0, 10), database.protection.getSettings(guild));
         database.shutdown();
     }
     

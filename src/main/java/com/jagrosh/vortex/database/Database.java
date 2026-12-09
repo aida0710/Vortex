@@ -36,6 +36,7 @@ public class Database extends DatabaseConnector
     public final InviteWhitelistManager inviteWhitelist;
     public final FilterManager filters;
     public final LockdownManager lockdowns; // ロックダウン中のチャンネル
+    public final ProtectionManager protection; // 参加時の検査・ハニーポット・サーバー破壊の検知の設定
     public final SpamRuleManager spamRules; // 追加の検査（絵文字の数など）の設定
     
     public Database(String host, String user, String pass) throws Exception
@@ -55,6 +56,7 @@ public class Database extends DatabaseConnector
         filters = new FilterManager(this);
         spamRules = new SpamRuleManager(this);
         lockdowns = new LockdownManager(this);
+        protection = new ProtectionManager(this);
         
         init();
     }
