@@ -1,0 +1,20 @@
+Vortex
+Copyright 2016-2021 John Grosh (jagrosh)
+
+This product is based on Vortex by John Grosh
+(https://github.com/jagrosh/Vortex), licensed under the Apache License,
+Version 2.0.
+
+This is a modified version. Changes made in this repository include:
+
+- Migrated from a fork of JDA 4.4.1 to upstream JDA 6, and to Java 21
+- Replaced prefixed text commands with slash commands
+- Added support for threads, forum posts and voice channel chat
+- Added Discord timeouts as the mute method when no muted role is set
+- Added a web settings page (Javalin server, React front end)
+- Added Japanese and English messages
+- Removed the Vortex Pro checks, multi-bot support and automatic leaving
+  of small servers
+- Added Docker packaging
+
+See the git history for the full list of changes.

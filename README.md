@@ -8,6 +8,8 @@
 - コマンドはスラッシュコマンドだけです。`>>ban`のようなプレフィックス付きのコマンドはありません。
 - スレッド、フォーラムの投稿、ボイスチャンネル内チャットも、AutoModとメッセージログの対象です。
 - ミュートロールを設定していないサーバーでは、ミュートにDiscordのタイムアウトを使います。
+- Botが返す文と設定画面は、日本語と英語に対応しています。
+- ブラウザから設定を変更できる、Webの設定画面があります。
 - 自分のサーバーで動かす前提です。Vortex Pro（有料機能の判定）、複数Botの同時運用、小規模サーバーからの自動退出はありません。全機能を無条件で使えます。
 
 ## 必要なもの
@@ -79,19 +81,33 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot+applications.
 
 ## コマンド
 
-Discordで`/`を入力すると一覧が出ます。
+Discordで`/`を入力すると一覧が出ます。引数の説明は[コマンド一覧](docs/commands.md)にあります。
 
-- 処罰: `/ban` `/silentban` `/softban` `/unban` `/kick` `/mute` `/unmute` `/strike` `/pardon` `/check` `/reason`
+- 処罰: `/ban` `/silentban` `/softban` `/unban` `/kick` `/mute` `/unmute` `/strike` `/pardon` `/check` `/bans` `/reason`
 - チャンネルの管理: `/clean` `/slowmode` `/raidmode` `/voicemove` `/voicekick` `/announce`
-- 設定: `/settings` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
+- 設定: `/settings` `/language` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
 - AutoMod: `/automod` `/filter` `/ignore` `/invitewhitelist`
-- ツール: `/audit` `/dehoist` `/export` `/inviteprune` `/reload`
+- ツール: `/audit` `/lookup` `/dehoist` `/export` `/inviteprune` `/reload`
 - 情報: `/about` `/ping` `/serverinfo` `/userinfo` `/roleinfo`
 
 設定のコマンドは「サーバー管理」の権限を持つ人が使えます。処罰のコマンドは、対応する権限（BANなら「メンバーをBAN」）を持つ人か、`/modrole`で設定したモデレーターロールの人が使えます。モデレーターロールの人にコマンドを表示するには、サーバー設定の「連携サービス」で、そのロールにコマンドを許可してください。
 
 AutoModは、`/punishment`で処罰を1つ以上設定してから`/setup automod`を実行すると、推奨の設定で有効になります。
 
+## 言語
+
+Botが返す文（コマンドの応答、ログ、処罰の通知）は、日本語と英語に対応しています。既定は日本語で、サーバーごとに`/language`で切り替えられます。Bot全体の既定は、環境変数`VORTEX_DEFAULT_LANGUAGE`（`ja`か`en`）で変えられます。
+
+## ドキュメント
+
+- [導入](docs/setup.md)
+- [コマンド一覧](docs/commands.md)
+- [ストライクと処罰、AutoMod](docs/automod.md)
+- [ログ](docs/logs.md)
+- [Webの設定画面](docs/web.md)
+- [本家との違い](docs/differences.md)
+- [開発](docs/development.md)
+
 ## ライセンス
 
-本家と同じ[Apache License 2.0](LICENSE)です。
+本家と同じ[Apache License 2.0](LICENSE)です。もとにしたソフトウェアと変更点は[NOTICE](NOTICE)に書いています。

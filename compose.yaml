@@ -6,6 +6,8 @@ services:
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
       VORTEX_OWNER_ID: ${VORTEX_OWNER_ID:-}
+      # Botが返す文の既定の言語（ja か en）
+      VORTEX_DEFAULT_LANGUAGE: ${VORTEX_DEFAULT_LANGUAGE:-ja}
       # Webの設定画面（使うときだけ .env に書く）
       VORTEX_WEB_ENABLED: ${VORTEX_WEB_ENABLED:-false}
       VORTEX_WEB_PUBLIC_URL: ${VORTEX_WEB_PUBLIC_URL:-http://localhost:8080}

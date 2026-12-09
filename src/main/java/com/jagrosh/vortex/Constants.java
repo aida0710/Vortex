@@ -34,14 +34,4 @@ public class Constants
     public final static EnumSet<GatewayIntent> INTENTS = EnumSet.of(GatewayIntent.GUILD_MODERATION, GatewayIntent.GUILD_INVITES,
                                         GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT,
                                         GatewayIntent.GUILD_VOICE_STATES);
-    
-    public final static class Wiki
-    {
-        public final static String WIKI_BASE    = "https://github.com/jagrosh/Vortex/wiki";
-        public final static String START        = WIKI_BASE + "/Getting-Started";
-        public final static String LOG_TIMEZONE = WIKI_BASE + "/Log-Timezone";
-        public final static String RAID_MODE    = WIKI_BASE + "/Raid-Mode";
-        public final static String COMMANDS     = WIKI_BASE + "/Commands";
-        public final static String AUTOMOD      = WIKI_BASE + "/Auto-Moderation";
-    }
 }
