@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.database.managers.AutomodManager;
 import com.jagrosh.vortex.database.managers.AutomodManager.AutomodSettings;
 import java.util.ArrayList;
@@ -74,9 +75,10 @@ public class SetupCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         if(event.getSubcommandName().equals("automod"))
         {
-            event.reply(setUpAutomod(event.getGuild())).queue();
+            event.reply(setUpAutomod(t, event.getGuild())).queue();
             return;
         }
         if(!ensureBotPermissions(event, Permission.MANAGE_ROLES, Permission.MANAGE_PERMISSIONS))
@@ -84,83 +86,81 @@ public class SetupCommand extends AdminCommand
         Role existing = vortex.getDatabase().settings.getSettings(event.getGuild()).getMutedRole(event.getGuild());
         if(existing != null && !event.getGuild().getSelfMember().canInteract(existing))
         {
-            event.reply(Replies.error("I cannot interact with the existing '"+existing.getName()+"' role. Please move my role(s) higher and then try again.")).queue();
+            event.reply(Replies.error(t.text("setup.existingRoleAboveBot", existing.getName()))).queue();
             return;
         }
         if(existing != null && !event.getMember().canInteract(existing))
         {
-            event.reply(Replies.error("You do not have permission to interact with the existing '"+existing.getName()+"' role.")).queue();
+            event.reply(Replies.error(t.text("setup.existingRoleAboveYou", existing.getName()))).queue();
             return;
         }
         // 全チャンネルの権限を書き換えるので時間がかかる。応答を保留して別スレッドで進める
         event.deferReply().queue();
-        runDeferred(event, () -> event.getHook().sendMessage(setUpMutedRole(event.getGuild(), existing)).queue());
+        runDeferred(event, () -> event.getHook().sendMessage(setUpMutedRole(t, event.getGuild(), existing)).queue());
     }
     
-    private String setUpAutomod(Guild guild)
+    private String setUpAutomod(Localizer t, Guild guild)
     {
         if(!vortex.getDatabase().actions.hasPunishments(guild))
-            return Replies.error("Please set at least one punishment first (`/punishment`). Without punishments, strikes have no effect.");
+            return Replies.error(t.text("setup.needsPunishment"));
         AutomodManager automod = vortex.getDatabase().automod;
         AutomodSettings current = automod.getSettings(guild);
         List<String> applied = new ArrayList<>();
         if(current.inviteStrikes == 0)
         {
             automod.setInviteStrikes(guild, DEFAULT_INVITE_STRIKES);
-            applied.add("Anti-invite set to `"+DEFAULT_INVITE_STRIKES+"` strikes");
+            applied.add(t.text("setup.invites", DEFAULT_INVITE_STRIKES));
         }
         if(current.refStrikes == 0)
         {
             automod.setRefStrikes(guild, DEFAULT_REFERRAL_STRIKES);
-            applied.add("Anti-referral set to `"+DEFAULT_REFERRAL_STRIKES+"` strikes");
+            applied.add(t.text("setup.referrals", DEFAULT_REFERRAL_STRIKES));
         }
         if(!current.useAntiDuplicate())
         {
             automod.setDupeSettings(guild, DEFAULT_DUPLICATE_STRIKES, DEFAULT_DUPLICATE_DELETE_THRESHOLD, DEFAULT_DUPLICATE_STRIKE_THRESHOLD);
-            applied.add("Anti-duplicate will start deleting at duplicate `"+DEFAULT_DUPLICATE_DELETE_THRESHOLD+"`, and will assign `"
-                    +DEFAULT_DUPLICATE_STRIKES+"` strike each duplicate starting at duplicate `"+DEFAULT_DUPLICATE_STRIKE_THRESHOLD+"`");
+            applied.add(t.text("setup.duplicates", DEFAULT_DUPLICATE_DELETE_THRESHOLD, DEFAULT_DUPLICATE_STRIKES, DEFAULT_DUPLICATE_STRIKE_THRESHOLD));
         }
         if(current.copypastaStrikes == 0)
         {
             automod.setCopypastaStrikes(guild, DEFAULT_COPYPASTA_STRIKES);
-            applied.add("Anti-copypasta set to `"+DEFAULT_COPYPASTA_STRIKES+"` strikes");
+            applied.add(t.text("setup.copypastas", DEFAULT_COPYPASTA_STRIKES));
         }
         if(current.maxMentions == 0)
         {
             automod.setMaxMentions(guild, DEFAULT_MAX_MENTIONS);
-            applied.add("Maximum mentions set to `"+DEFAULT_MAX_MENTIONS+"` mentions");
+            applied.add(t.text("setup.maxMentions", DEFAULT_MAX_MENTIONS));
         }
         if(current.maxRoleMentions == 0)
         {
             automod.setMaxRoleMentions(guild, DEFAULT_MAX_ROLE_MENTIONS);
-            applied.add("Maximum role mentions set to `"+DEFAULT_MAX_ROLE_MENTIONS+"` mentions");
+            applied.add(t.text("setup.maxRoleMentions", DEFAULT_MAX_ROLE_MENTIONS));
         }
         if(current.maxLines == 0)
         {
             automod.setMaxLines(guild, DEFAULT_MAX_LINES);
-            applied.add("Maximum lines set to `"+DEFAULT_MAX_LINES+"` lines");
+            applied.add(t.text("setup.maxLines", DEFAULT_MAX_LINES));
         }
         if(!current.useAutoRaidMode())
         {
             automod.setAutoRaidMode(guild, DEFAULT_RAID_JOINS, DEFAULT_RAID_SECONDS);
-            applied.add("Anti-Raid Mode will activate upon `"+DEFAULT_RAID_JOINS+"` joins in `"+DEFAULT_RAID_SECONDS+"` seconds");
+            applied.add(t.text("setup.autoRaid", DEFAULT_RAID_JOINS, DEFAULT_RAID_SECONDS));
         }
         if(current.dehoistChar == (char)0)
         {
             automod.setDehoistChar(guild, DEFAULT_DEHOIST_CHARACTER);
-            applied.add("Names starting with `"+DEFAULT_DEHOIST_CHARACTER+"` will be dehoisted");
+            applied.add(t.text("setup.dehoist", DEFAULT_DEHOIST_CHARACTER));
         }
-        StringBuilder message = new StringBuilder("**Automod setup complete!**");
+        StringBuilder message = new StringBuilder(t.text("setup.automodComplete"));
         applied.forEach(line -> message.append("\n").append(Constants.SUCCESS).append(" ").append(line));
-        message.append("\n").append(Constants.WARNING).append(" Any settings not shown here were not set due to being already set. See <")
-                .append(Constants.Wiki.AUTOMOD).append("> for more information about the automod.");
+        message.append("\n").append(Constants.WARNING).append(" ").append(t.text("setup.automodSkipped"));
         return message.toString();
     }
     
     /**
      * @param existing 既にあるミュートロール。無ければnull（新しく作る）
      */
-    private String setUpMutedRole(Guild guild, Role existing)
+    private String setUpMutedRole(Localizer t, Guild guild, Role existing)
     {
         try
         {
@@ -177,12 +177,11 @@ public class SetupCommand extends AdminCommand
                 }
             }
             vortex.getDatabase().settings.setMutedRole(guild, mutedRole);
-            return Replies.success("Muted role setup has completed! The '"+mutedRole.getName()+"' role is denied in `"+updated+"` channels.");
+            return Replies.success(t.text("setup.mutedRoleDone", mutedRole.getName(), updated));
         }
         catch(RuntimeException failure)
         {
-            return Replies.error("An error occurred setting up the Muted role. Please check that I have the Manage Roles and Manage Permissions "
-                    + "permissions in every channel and that the Muted role is below my roles.");
+            return Replies.error(t.text("setup.mutedRoleFailed"));
         }
     }
 }

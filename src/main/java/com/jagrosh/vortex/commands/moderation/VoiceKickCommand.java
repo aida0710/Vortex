@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.moderation;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.moderation.ModerationService.Status;
 import com.jagrosh.vortex.moderation.UserIdList;
 import java.util.List;
@@ -60,7 +61,7 @@ public class VoiceKickCommand extends ModeratorCommand
         Set<Long> userIds = UserIdList.parse(event.getOption(USERS_OPTION, OptionMapping::getAsString));
         if(userIds.isEmpty() || userIds.size() > MAX_TARGETS)
         {
-            event.reply(Replies.error("Please include between 1 and " + MAX_TARGETS + " users (@mentions or IDs)!")).setEphemeral(true).queue();
+            event.reply(Replies.error(text(event).text("command.usersRange", MAX_TARGETS))).setEphemeral(true).queue();
             return;
         }
         event.deferReply().queue();
@@ -71,22 +72,24 @@ public class VoiceKickCommand extends ModeratorCommand
     
     private CompletableFuture<String> disconnect(SlashCommandInteractionEvent event, long userId)
     {
+        Localizer t = text(event);
+        String verb = t.text("action.voicekick.verb");
         String user = "<@" + userId + ">";
         Member target = event.getGuild().getMemberById(userId);
         if(target == null)
-            return CompletableFuture.completedFuture(Replies.warning("The user " + user + " is not in this server."));
+            return CompletableFuture.completedFuture(Replies.warning(t.text("moderation.notInGuild", user)));
         Status refusal = vortex.getModerationService().refusalFor(event.getMember(), target);
         if(refusal != null)
             return CompletableFuture.completedFuture(switch(refusal)
             {
-                case MODERATOR_CANNOT_INTERACT -> Replies.error("You do not have permission to voicekick " + user);
-                case BOT_CANNOT_INTERACT -> Replies.error("I am unable to voicekick " + user);
-                default -> Replies.error("I won't voicekick " + user + " because they have the Moderator Role");
+                case MODERATOR_CANNOT_INTERACT -> Replies.error(t.text("moderation.youCannot", verb, user));
+                case BOT_CANNOT_INTERACT -> Replies.error(t.text("moderation.botCannot", verb, user));
+                default -> Replies.error(t.text("moderation.targetIsModerator", verb, user));
             });
         if(target.getVoiceState() == null || !target.getVoiceState().inAudioChannel())
-            return CompletableFuture.completedFuture(Replies.warning(user + " is not in a voice channel!"));
+            return CompletableFuture.completedFuture(Replies.warning(t.text("moderation.notInVoice", user)));
         return event.getGuild().kickVoiceMember(target).submit().handle((success, failure) -> failure == null 
-                ? Replies.success("Successfully voicekicked " + user) 
-                : Replies.error("Failed to voicekick " + user));
+                ? Replies.success(t.text("moderation.done", t.text("action.voicekick.past"), user, "")) 
+                : Replies.error(t.text("moderation.failed", verb, user)));
     }
 }

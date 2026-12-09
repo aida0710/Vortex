@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.automod;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.config.AutomodConfig;
 import com.jagrosh.vortex.config.GuildConfigService;
 import com.jagrosh.vortex.config.InvalidSettingException;
@@ -91,15 +92,16 @@ public class AutomodCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         AutomodConfig current = vortex.getGuildConfigService().automod(event.getGuild());
         try
         {
             event.reply(Replies.success(switch(event.getSubcommandName())
             {
-                case "invites" -> setStrikes(event, current::withInviteStrikes, "posting invite links");
-                case "referrals" -> setStrikes(event, current::withReferralStrikes, "posting referral or malicious links");
-                case "copypastas" -> setStrikes(event, current::withCopypastaStrikes, "posting copypastas");
-                case "everyone" -> setStrikes(event, current::withEveryoneStrikes, "attempting to ping @everyone/here");
+                case "invites" -> setStrikes(event, current::withInviteStrikes, "invites");
+                case "referrals" -> setStrikes(event, current::withReferralStrikes, "referrals");
+                case "copypastas" -> setStrikes(event, current::withCopypastaStrikes, "copypastas");
+                case "everyone" -> setStrikes(event, current::withEveryoneStrikes, "everyone");
                 case "maxlines" -> setMaxLines(event, current);
                 case "maxmentions" -> setMaxMentions(event, current);
                 case "duplicates" -> setDuplicates(event, current);
@@ -110,7 +112,7 @@ public class AutomodCommand extends AdminCommand
         }
         catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error(invalid.getMessage())).queue();
+            event.reply(Replies.error(invalid.describe(t))).queue();
         }
     }
     
@@ -119,20 +121,22 @@ public class AutomodCommand extends AdminCommand
         vortex.getGuildConfigService().setAutomod(event.getGuild(), changed);
     }
     
-    private String setStrikes(SlashCommandInteractionEvent event, IntFunction<AutomodConfig> change, String offense)
+    /**
+     * @param check 検査の名前（文言のキー automod.offense.&lt;check&gt; に対応する）
+     */
+    private String setStrikes(SlashCommandInteractionEvent event, IntFunction<AutomodConfig> change, String check)
     {
+        Localizer t = text(event);
         int strikes = event.getOption(STRIKES_OPTION, OptionMapping::getAsInt);
         save(event, change.apply(strikes));
-        return "Users will now receive `"+strikes+"` strikes for "+offense+".";
+        return t.text("automod.strikesSet", strikes, t.text("automod.offense." + check));
     }
     
     private String setMaxLines(SlashCommandInteractionEvent event, AutomodConfig current)
     {
         int lines = event.getOption(LINES_OPTION, OptionMapping::getAsInt);
         save(event, current.withMaxLines(lines));
-        return lines == 0 ? "There is now no maximum line limit." 
-                : "Messages longer than `"+lines+"` lines will now be automatically deleted, "
-                + "and users will receive strikes for every additional multiple of up to `"+lines+"` lines.";
+        return lines == 0 ? text(event).text("automod.maxLinesOff") : text(event).text("automod.maxLinesSet", lines);
     }
     
     private String setMaxMentions(SlashCommandInteractionEvent event, AutomodConfig current)
@@ -140,13 +144,13 @@ public class AutomodCommand extends AdminCommand
         Integer users = event.getOption(USERS_OPTION, OptionMapping::getAsInt);
         Integer roles = event.getOption(ROLES_OPTION, OptionMapping::getAsInt);
         if(users == null && roles == null)
-            throw new InvalidSettingException("Please include a maximum for users, roles, or both.");
+            throw new InvalidSettingException("mentionLimitRequired");
         int newUsers = users == null ? current.maxMentions() : users;
         int newRoles = roles == null ? current.maxRoleMentions() : roles;
         save(event, current.withMaxMentions(newUsers, newRoles));
-        return "Maximum mentions per message: users " + (newUsers == 0 ? "`disabled`" : "**"+newUsers+"**") 
-                + ", roles " + (newRoles == 0 ? "`disabled`" : "**"+newRoles+"**") 
-                + ". Messages above a maximum are deleted, and the user receives 1 strike for every mention above it.";
+        Localizer t = text(event);
+        return t.text("automod.maxMentionsSet", newUsers == 0 ? t.text("automod.disabledValue") : "**"+newUsers+"**", 
+                newRoles == 0 ? t.text("automod.disabledValue") : "**"+newRoles+"**");
     }
     
     private String setDuplicates(SlashCommandInteractionEvent event, AutomodConfig current)
@@ -155,23 +159,21 @@ public class AutomodCommand extends AdminCommand
         if(strikeThreshold == 0)
         {
             save(event, current.withDuplicates(0, 0, 0));
-            return "Anti-Duplicate has been disabled.";
+            return text(event).text("automod.duplicatesOff");
         }
         // 削除は、ストライクが始まる2回前から始めるのが既定
         int defaultDeleteThreshold = Math.max(1, strikeThreshold - 2);
         int deleteThreshold = event.getOption(DELETE_THRESHOLD_OPTION, defaultDeleteThreshold, OptionMapping::getAsInt);
         int strikes = event.getOption(STRIKES_OPTION, 1, OptionMapping::getAsInt);
         save(event, current.withDuplicates(strikes, deleteThreshold, strikeThreshold));
-        return "Anti-Duplicate will now delete duplicates starting at duplicate **"+deleteThreshold
-                +"** and begin assigning **"+strikes+"** strikes for each duplicate starting at duplicate **"+strikeThreshold+"**.";
+        return text(event).text("automod.duplicatesSet", deleteThreshold, strikes, strikeThreshold);
     }
     
     private String setDehoist(SlashCommandInteractionEvent event, AutomodConfig current)
     {
         String character = event.getOption(CHARACTER_OPTION, "", OptionMapping::getAsString);
         save(event, current.withDehoistCharacter(character));
-        return character.isEmpty() ? "No action will be taken on name hoisting." 
-                : "Users will now be dehoisted if their displayed name starts with `"+character+"` or higher.";
+        return character.isEmpty() ? text(event).text("automod.dehoistOff") : text(event).text("automod.dehoistSet", character);
     }
     
     private String setAutoRaid(SlashCommandInteractionEvent event, AutomodConfig current)
@@ -180,19 +182,19 @@ public class AutomodCommand extends AdminCommand
         if(joins == 0)
         {
             save(event, current.withAutoRaid(0, 0));
-            return "Auto-Anti-Raid mode has been disabled.";
+            return text(event).text("automod.autoRaidOff");
         }
         Integer seconds = event.getOption(SECONDS_OPTION, OptionMapping::getAsInt);
         if(seconds == null)
-            throw new InvalidSettingException("Please include the number of seconds.");
+            throw new InvalidSettingException("raidSecondsRequired");
         save(event, current.withAutoRaid(joins, seconds));
-        return "Anti-Raid mode will be enabled automatically when there are `"+joins+"` joins in `"+seconds+"` seconds.";
+        return text(event).text("automod.autoRaidSet", joins, seconds);
     }
     
     private String setResolveLinks(SlashCommandInteractionEvent event, AutomodConfig current)
     {
         boolean enabled = event.getOption(ENABLED_OPTION, OptionMapping::getAsBoolean);
         save(event, current.withResolveLinks(enabled));
-        return "Link Resolving has been turned `"+(enabled ? "ON" : "OFF")+"`";
+        return text(event).text("automod.resolveLinksSet", text(event).text(enabled ? "automod.on" : "automod.off"));
     }
 }

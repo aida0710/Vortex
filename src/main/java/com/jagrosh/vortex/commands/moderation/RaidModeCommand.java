@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.moderation;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -52,12 +53,13 @@ public class RaidModeCommand extends ModeratorCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         boolean active = vortex.getDatabase().settings.getSettings(event.getGuild()).isInRaidMode();
         String state = event.getOption(STATE_OPTION, OptionMapping::getAsString);
         String reason = event.getOption(REASON_OPTION, OptionMapping::getAsString);
         if(state == null)
         {
-            event.reply(Replies.success("Anti-Raid Mode is currently `"+(active ? "ACTIVE" : "NOT ACTIVE")+"`")).queue();
+            event.reply(Replies.success(t.text("raidmode.status", t.text(active ? "raidmode.active" : "raidmode.inactive")))).queue();
             return;
         }
         if(!ensureBotPermissions(event, Permission.MANAGE_SERVER, Permission.KICK_MEMBERS))
@@ -65,18 +67,18 @@ public class RaidModeCommand extends ModeratorCommand
         boolean enable = state.equals(ON);
         if(enable == active)
         {
-            event.reply(Replies.error(active ? "Anti-Raid Mode is already enabled!" : "Anti-Raid Mode is not currently enabled!")).queue();
+            event.reply(Replies.error(t.text(active ? "raidmode.alreadyEnabled" : "raidmode.notEnabled"))).queue();
             return;
         }
         if(enable)
         {
             vortex.getAutoMod().enableRaidMode(event.getGuild(), event.getMember(), event.getTimeCreated(), reason);
-            event.reply(Replies.success("Anti-Raid Mode enabled. New members will be prevented from joining.")).queue();
+            event.reply(Replies.success(t.text("raidmode.enabled"))).queue();
         }
         else
         {
             vortex.getAutoMod().disableRaidMode(event.getGuild(), event.getMember(), event.getTimeCreated(), reason);
-            event.reply(Replies.success("Anti-Raid Mode has been disabled.")).queue();
+            event.reply(Replies.success(t.text("raidmode.disabled"))).queue();
         }
     }
 }

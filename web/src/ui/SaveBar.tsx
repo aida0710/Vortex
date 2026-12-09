@@ -1,5 +1,4 @@
 import type { Draft } from '../config/useDraft';
-import { errorMessage } from '../i18n/errorMessage';
 import { useI18n } from '../i18n/I18nContext';
 
 /** ページの下に貼り付く保存バー。編集中の状態（未保存・保存中・失敗・保存済み）を表示する */
@@ -10,7 +9,7 @@ export function SaveBar<T>({ draft }: { draft: Draft<T> }) {
   return (
     <div className="save-bar">
       {failed ? (
-        <span className="save-bar-note error">{t.save.failed(errorMessage(draft.error, t))}</span>
+        <span className="save-bar-note error">{t.save.failed(draft.error instanceof Error ? draft.error.message : String(draft.error))}</span>
       ) : draft.isDirty ? (
         <span className="save-bar-note">{t.save.dirty}</span>
       ) : (

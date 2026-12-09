@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.DeadlineCharSequence;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.LogUtil;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
@@ -66,7 +67,6 @@ public class CleanCommand extends ModeratorCommand
     private final static int BULK_DELETE_MAX_AGE_HOURS = 14*24 - 1;
     // 1メッセージあたりの正規表現の照合時間の上限。重い正規表現で処理が止まらないようにする
     private final static long REGEX_TIME_LIMIT_NANOS = 50_000_000L;
-    private final static String TWO_WEEK_NOTE = " Note: Messages older than 2 weeks cannot be cleaned.";
     
     public CleanCommand(Vortex vortex)
     {
@@ -129,15 +129,18 @@ public class CleanCommand extends ModeratorCommand
             }
         }
         
-        private String describe()
+        /**
+         * @return モデレーションログに書く、削除の条件
+         */
+        private String describe(Localizer t)
         {
             if(isEmpty())
-                return "all";
+                return t.text("clean.criteria.all");
             List<String> used = new ArrayList<>();
-            if(bots) used.add("bots");
-            if(embeds) used.add("embeds");
-            if(links) used.add("links");
-            if(images) used.add("images");
+            if(bots) used.add(t.text("clean.criteria.bots"));
+            if(embeds) used.add(t.text("clean.criteria.embeds"));
+            if(links) used.add(t.text("clean.criteria.links"));
+            if(images) used.add(t.text("clean.criteria.images"));
             if(regex != null) used.add("`"+regex.pattern()+"`");
             if(user != null) used.add(user.getId());
             if(text != null) used.add("\""+text+"\"");
@@ -148,13 +151,14 @@ public class CleanCommand extends ModeratorCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         GuildMessageChannel channel = event.getGuildChannel();
         if(!ensureBotPermissions(event, Permission.MESSAGE_MANAGE, Permission.MESSAGE_HISTORY))
             return;
         TextChannel modlog = vortex.getDatabase().settings.getSettings(event.getGuild()).getModLogChannel(event.getGuild());
         if(modlog != null && channel.getIdLong() == modlog.getIdLong())
         {
-            event.reply(Replies.warning("This command cannot be used in the modlog!")).setEphemeral(true).queue();
+            event.reply(Replies.warning(t.text("clean.notInModlog"))).setEphemeral(true).queue();
             return;
         }
         Pattern regex;
@@ -164,7 +168,7 @@ public class CleanCommand extends ModeratorCommand
         }
         catch(PatternSyntaxException invalidRegex)
         {
-            event.reply(Replies.error("The regex is not valid: " + invalidRegex.getDescription())).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("clean.invalidRegex", invalidRegex.getDescription()))).setEphemeral(true).queue();
             return;
         }
         Criteria criteria = new Criteria(event.getOption(USER_OPTION, OptionMapping::getAsUser), 
@@ -174,7 +178,7 @@ public class CleanCommand extends ModeratorCommand
         Integer count = event.getOption(COUNT_OPTION, OptionMapping::getAsInt);
         if(count == null && criteria.isEmpty())
         {
-            event.reply(Replies.warning("Please include the number of messages to clean, or at least one filter.")).setEphemeral(true).queue();
+            event.reply(Replies.warning(t.text("clean.needsCriteria"))).setEphemeral(true).queue();
             return;
         }
         int lookThrough = count == null ? DEFAULT_COUNT : count;
@@ -187,6 +191,7 @@ public class CleanCommand extends ModeratorCommand
     
     private void clean(SlashCommandInteractionEvent event, GuildMessageChannel channel, Criteria criteria, int lookThrough)
     {
+        Localizer t = text(event);
         OffsetDateTime earliest = event.getTimeCreated().minusHours(BULK_DELETE_MAX_AGE_HOURS);
         List<Message> recent = retrieveRecent(channel, lookThrough, earliest);
         boolean reachedTwoWeeks = recent.stream().anyMatch(message -> message.getTimeCreated().isBefore(earliest));
@@ -195,10 +200,10 @@ public class CleanCommand extends ModeratorCommand
                 .filter(message -> !message.isPinned())
                 .filter(criteria::matches)
                 .collect(Collectors.toList());
-        String note = reachedTwoWeeks ? TWO_WEEK_NOTE : "";
+        String note = reachedTwoWeeks ? t.text("clean.twoWeekNote") : "";
         if(toDelete.isEmpty())
         {
-            event.getHook().sendMessage(Replies.warning("There were no messages to clean!" + note)).queue();
+            event.getHook().sendMessage(Replies.warning(t.text("clean.nothing", note))).queue();
             return;
         }
         try
@@ -207,12 +212,12 @@ public class CleanCommand extends ModeratorCommand
         }
         catch(RuntimeException failure)
         {
-            event.getHook().sendMessage(Replies.error("Failed to delete "+toDelete.size()+" messages.")).queue();
+            event.getHook().sendMessage(Replies.error(t.text("clean.failed", toDelete.size()))).queue();
             return;
         }
-        event.getHook().sendMessage(Replies.success("Cleaned **"+toDelete.size()+"** messages." + note)).queue();
-        byte[] cleanedText = LogUtil.logMessagesBackwards("Cleaned Messages", toDelete).getBytes(StandardCharsets.UTF_8);
-        vortex.getModLogger().postCleanCase(event.getMember(), event.getTimeCreated(), toDelete.size(), channel, criteria.describe(), null, 
+        event.getHook().sendMessage(Replies.success(t.text("clean.done", toDelete.size(), note))).queue();
+        byte[] cleanedText = LogUtil.logMessagesBackwards(t.text("basiclog.cleanedMessagesTitle"), toDelete).getBytes(StandardCharsets.UTF_8);
+        vortex.getModLogger().postCleanCase(event.getMember(), event.getTimeCreated(), toDelete.size(), channel, criteria.describe(t), null, 
                 FileUpload.fromData(cleanedText, "CleanedMessages.txt"));
     }
     

@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
@@ -66,37 +67,39 @@ public class CheckCommand extends ModeratorCommand
     
     private void sendStatus(SlashCommandInteractionEvent event, User user, Ban ban)
     {
+        Localizer t = text(event);
         Guild guild = event.getGuild();
         int strikes = vortex.getDatabase().strikes.getStrikes(guild, user.getIdLong());
         int secondsMuted = vortex.getDatabase().tempmutes.secondsUntilUnmute(guild, user.getIdLong());
         int secondsBanned = vortex.getDatabase().tempbans.secondsUntilUnban(guild, user.getIdLong());
-        String status = "Moderation Information for "+FormatUtil.formatFullUser(user)+":\n"
-                + Action.STRIKE.getEmoji() + " Strikes: **"+strikes+"**\n"
-                + Action.MUTE.getEmoji() + " Muted: **" + muteStatus(guild.getMember(user)) + "**\n"
-                + Action.TEMPMUTE.getEmoji() + " Mute Time Remaining: " + remaining(secondsMuted) + "\n"
-                + Action.BAN.getEmoji() + " Banned: **" + (ban==null ? "No**" : "Yes** (`" + ban.getReason() + "`)") + "\n"
-                + Action.TEMPBAN.getEmoji() + " Ban Time Remaining: " + remaining(secondsBanned);
+        String status = t.text("check.title", FormatUtil.formatFullUser(user))+"\n"
+                + Action.STRIKE.getEmoji() + " " + t.text("check.strikes", strikes) + "\n"
+                + Action.MUTE.getEmoji() + " " + t.text("check.muted", muteStatus(t, guild.getMember(user))) + "\n"
+                + Action.TEMPMUTE.getEmoji() + " " + t.text("check.muteRemaining", remaining(t, secondsMuted)) + "\n"
+                + Action.BAN.getEmoji() + " " + (ban==null ? t.text("check.banned", t.text("check.no")) 
+                        : t.text("check.bannedWithReason", t.text("check.yes"), ban.getReason())) + "\n"
+                + Action.TEMPBAN.getEmoji() + " " + t.text("check.banRemaining", remaining(t, secondsBanned));
         event.getHook().sendMessage(Replies.success(status)).queue();
     }
     
-    private String muteStatus(Member member)
+    private String muteStatus(Localizer t, Member member)
     {
         if(member == null)
-            return "Not In Server";
+            return t.text("check.notInServer");
         Role mutedRole = vortex.getModerationService().mutedRoleOf(member.getGuild());
         boolean hasMutedRole = mutedRole != null && member.getRoles().contains(mutedRole);
-        return hasMutedRole || member.isTimedOut() ? "Yes" : "No";
+        return t.text(hasMutedRole || member.isTimedOut() ? "check.yes" : "check.no");
     }
     
     /**
      * @param seconds 解除までの秒数。無期限なら Integer.MAX_VALUE、期限つきの記録が無ければ0
      */
-    private static String remaining(int seconds)
+    private static String remaining(Localizer t, int seconds)
     {
         if(seconds == 0)
-            return "N/A";
+            return t.text("check.none");
         if(seconds == Integer.MAX_VALUE)
-            return "Permanent";
-        return seconds < SECONDS_PER_MINUTE ? "<1 minute" : FormatUtil.secondsToTime(seconds);
+            return t.text("check.permanent");
+        return seconds < SECONDS_PER_MINUTE ? t.text("check.lessThanMinute") : FormatUtil.secondsToTime(seconds, t);
     }
 }

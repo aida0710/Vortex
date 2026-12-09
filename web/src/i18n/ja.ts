@@ -100,6 +100,8 @@ export const ja = {
     mutedRoleTimeout: '選ばない（タイムアウトを使う）',
     timezone: 'タイムゾーン',
     timezoneHint: 'Asia/Tokyo や UTC+9 の形で入力します',
+    botLanguage: 'Botの言語',
+    botLanguageHint: 'Botがこのサーバーで返す文（コマンドの応答、ログ、処罰の通知）の言語。この画面の表示の言語とは別です',
   },
   punishments: {
     title: '処罰',
@@ -201,24 +203,6 @@ export const ja = {
     serverIdPlaceholder: 'サーバーID',
   },
   /** サーバーが保存を断った理由（InvalidSettingException の code）ごとの文 */
-  errors: {
-    logChannelPermissions: 'そのチャンネルで、Botに必要な権限（チャンネルを見る・メッセージを送信・埋め込みリンク・ファイルを添付・メッセージ履歴を読む）が足りません。',
-    logAuditPermission: 'モデレーションのログを書くには、Botに「監査ログを表示」の権限が必要です。',
-    invalidTimezone: 'タイムゾーンの書き方が正しくありません。Asia/Tokyo や UTC+9 の形で入力してください。',
-    automodNeedsPunishment: '処罰を1つ以上設定するまで、ストライクを与える検査は新しく有効にできません。',
-    linkResolverUnavailable: 'このBotでは、リンクの転送先を調べる機能が設定されていません。',
-    tooManyPunishments: '処罰の段階が多すぎます。いくつか削除してください。',
-    duplicatePunishmentStrikes: '同じストライクの数に、処罰を2つ設定することはできません。',
-    filterRejected: 'フィルターを保存できませんでした。名前が重なっていないか確かめてください。',
-    tooManyFilters: 'フィルターが多すぎます。いくつか削除してください。',
-    filterNameEmpty: 'フィルターの名前には、文字か数字を1つ以上入れてください。',
-    filterNameDuplicate: '同じ名前のフィルターが2つあります。',
-    filterIncomplete: 'フィルターには、名前と語句の両方が必要です。',
-    filterInvalid: (detail: string) => `フィルターの語句が正しくありません（${detail}）`,
-    outOfRange: (detail: string) => `値が範囲の外です（${detail}）`,
-    entityMissing: '選んだロールかチャンネルが、もう存在しません。ページを読み込み直してください。',
-    invalidServerId: 'サーバーIDの形が正しくありません。',
-  },
 };
 
 export type Catalog = typeof ja;

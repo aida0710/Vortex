@@ -102,6 +102,8 @@ export const en: Catalog = {
     mutedRoleTimeout: 'None (use timeouts)',
     timezone: 'Timezone',
     timezoneHint: 'Use a form such as Asia/Tokyo or UTC+9',
+    botLanguage: 'Bot language',
+    botLanguageHint: 'The language the bot replies in on this server (command replies, logs, punishment notices). Separate from the language of this page',
   },
   punishments: {
     title: 'Punishments',
@@ -203,22 +205,4 @@ export const en: Catalog = {
     serverIdPlaceholder: 'Server ID',
   },
   /** サーバーが保存を断った理由（InvalidSettingException の code）ごとの文 */
-  errors: {
-    logChannelPermissions: 'The bot is missing permissions in that channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message History).',
-    logAuditPermission: 'The bot needs the View Audit Log permission to write moderation logs.',
-    invalidTimezone: 'That is not a valid timezone. Use a form such as Asia/Tokyo or UTC+9.',
-    automodNeedsPunishment: 'Checks that give strikes cannot be newly enabled until at least one punishment is set.',
-    linkResolverUnavailable: 'Link resolving is not set up on this bot.',
-    tooManyPunishments: 'There are too many punishment stages. Please remove some.',
-    duplicatePunishmentStrikes: 'Each number of strikes can only have one punishment.',
-    filterRejected: 'The filter could not be saved. Check that its name is not already used.',
-    tooManyFilters: 'There are too many filters. Please remove some.',
-    filterNameEmpty: 'A filter name needs at least one letter or digit.',
-    filterNameDuplicate: 'Two filters have the same name.',
-    filterIncomplete: 'A filter needs both a name and words.',
-    filterInvalid: (detail: string) => `The filter words are not valid (${detail})`,
-    outOfRange: (detail: string) => `A value is out of range (${detail})`,
-    entityMissing: 'A selected role or channel no longer exists. Please reload the page.',
-    invalidServerId: 'That is not a valid server ID.',
-  },
 };

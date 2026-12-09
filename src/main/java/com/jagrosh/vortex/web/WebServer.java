@@ -19,6 +19,8 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.config.AutomodConfig;
 import com.jagrosh.vortex.config.GuildConfigService.FilterDefinition;
 import com.jagrosh.vortex.config.InvalidSettingException;
+import com.jagrosh.vortex.i18n.Language;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.web.GuildConfigApi.GeneralConfig;
 import com.jagrosh.vortex.web.GuildConfigApi.IgnoreConfig;
 import com.jagrosh.vortex.web.GuildConfigApi.PunishmentConfig;
@@ -51,8 +53,11 @@ public class WebServer
     private final static int STATE_LIFETIME_SECONDS = 600;
     // 設定を変えるリクエストに必須のヘッダー。ほかのサイトのページからは、このヘッダーを付けたリクエストを送れない（CSRF対策）
     private final static String CSRF_HEADER = "X-Vortex-Request";
+    // 設定画面が、表示に使っている言語（ja、en）を知らせるヘッダー
+    private final static String LANGUAGE_HEADER = "X-Vortex-Language";
     private final static String USER_ATTRIBUTE = "user";
     
+    private final Vortex vortex;
     private final WebConfig config;
     private final SessionStore sessions = new SessionStore();
     private final DiscordOAuth oauth;
@@ -60,6 +65,7 @@ public class WebServer
     
     public WebServer(Vortex vortex, WebConfig config)
     {
+        this.vortex = vortex;
         this.config = config;
         this.oauth = new DiscordOAuth(config);
         this.api = new GuildConfigApi(vortex);
@@ -106,9 +112,19 @@ public class WebServer
                     save(context, guild -> api.writeInviteWhitelist(guild, Arrays.asList(context.bodyAsClass(String[].class)))));
             
             javalin.routes.exception(InvalidSettingException.class, (invalid, context) -> 
-                    context.status(422).json(Map.of("error", invalid.getMessage(), "code", invalid.getCode() == null ? "" : invalid.getCode())));
+                    context.status(422).json(Map.of("error", invalid.describe(pageLanguage(context)))));
         }).start(config.port());
         LOG.info("Web settings page is served on port " + config.port() + " (public URL: " + config.publicUrl() + ")");
+    }
+    
+    /**
+     * @return 設定画面が表示に使っている言語（画面が X-Vortex-Language ヘッダーで知らせる）で文を取り出す口。
+     *         ヘッダーが無い・知らない言語なら、Botの既定の言語
+     */
+    private Localizer pageLanguage(Context context)
+    {
+        Language language = Language.ofCode(context.header(LANGUAGE_HEADER));
+        return new Localizer(vortex.getMessageCatalog(), language == null ? vortex.getDefaultLanguage() : language);
     }
     
     // ---- ログイン

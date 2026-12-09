@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.tools;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import java.util.EnumSet;
 import net.dv8tion.jda.api.Permission;
@@ -56,25 +57,26 @@ public class AnnounceCommand extends ModeratorCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         if(!(event.getOption(CHANNEL_OPTION, OptionMapping::getAsChannel) instanceof GuildMessageChannel channel))
         {
-            event.reply(Replies.error("Announcements can only be sent to channels that hold messages.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("announce.notMessageChannel"))).setEphemeral(true).queue();
             return;
         }
         Role role = event.getOption(ROLE_OPTION, OptionMapping::getAsRole);
         if(!channel.canTalk())
         {
-            event.reply(Replies.warning("I do not have permission to Send Messages in "+channel.getAsMention()+"!")).queue();
+            event.reply(Replies.warning(t.text("announce.botCannotTalk", channel.getAsMention()))).queue();
             return;
         }
         if(!channel.canTalk(event.getMember()))
         {
-            event.reply(Replies.error("You do not have permission to Send Messages in "+channel.getAsMention()+"!")).queue();
+            event.reply(Replies.error(t.text("announce.youCannotTalk", channel.getAsMention()))).queue();
             return;
         }
         if(!event.getMember().canInteract(role))
         {
-            event.reply(Replies.error("You cannot ping the `"+role.getName()+"` role because it is not below your highest role.")).queue();
+            event.reply(Replies.error(t.text("announce.roleAboveYou", role.getName()))).queue();
             return;
         }
         String message = role.getAsMention()+": " + FormatUtil.filterEveryone(event.getOption(MESSAGE_OPTION, OptionMapping::getAsString));
@@ -82,7 +84,7 @@ public class AnnounceCommand extends ModeratorCommand
             message = message.substring(0, Message.MAX_CONTENT_LENGTH);
         // 送るメンションをこのロールだけに限る。Botが「全員にメンション」の権限を持っていれば、メンション不可のロールにも通知される
         channel.sendMessage(message).setAllowedMentions(EnumSet.of(Message.MentionType.ROLE)).mentionRoles(role.getIdLong()).queue(
-                sent -> event.reply(Replies.success("Announcement for `"+role.getName()+"` sent to "+channel.getAsMention()+"!")).queue(),
-                failure -> event.reply(Replies.error("Failed to send message.")).queue());
+                sent -> event.reply(Replies.success(t.text("announce.sent", role.getName(), channel.getAsMention()))).queue(),
+                failure -> event.reply(Replies.error(t.text("announce.failed"))).queue());
     }
 }

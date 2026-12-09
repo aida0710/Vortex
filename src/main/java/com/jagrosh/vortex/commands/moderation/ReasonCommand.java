@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.moderation;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -58,15 +59,16 @@ public class ReasonCommand extends ModeratorCommand
         event.deferReply().queue();
         runDeferred(event, () -> 
         {
+            Localizer t = text(event);
             int result = vortex.getModLogger().updateCase(event.getGuild(), caseNumber, reason);
             event.getHook().sendMessage(switch(result)
             {
-                case -1 -> Replies.error("No modlog is set on this server!");
-                case -2 -> Replies.error("I am unable to Read, Write or retrieve History in the modlog!");
-                case -3 -> Replies.error("Case `"+caseNumber+"` could not be found among the recent cases in the modlog!");
-                case -4 -> Replies.error("A recent case with no reason could not be found in the modlog!");
-                default -> Replies.success("Updated case **"+result+"** in "
-                        +vortex.getDatabase().settings.getSettings(event.getGuild()).getModLogChannel(event.getGuild()).getAsMention());
+                case -1 -> Replies.error(t.text("reason.noModlog"));
+                case -2 -> Replies.error(t.text("reason.modlogUnavailable"));
+                case -3 -> Replies.error(t.text("reason.caseNotFound", caseNumber));
+                case -4 -> Replies.error(t.text("reason.noUnreasonedCase"));
+                default -> Replies.success(t.text("reason.updated", result, 
+                        vortex.getDatabase().settings.getSettings(event.getGuild()).getModLogChannel(event.getGuild()).getAsMention()));
             }).queue();
         });
     }

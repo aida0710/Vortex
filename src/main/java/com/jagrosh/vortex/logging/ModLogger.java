@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.database.managers.GuildSettingsDataManager.GuildSettings;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FixedCache;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
@@ -61,7 +62,15 @@ public class ModLogger
     
     private final HashMap<Long,Integer> caseNum = new HashMap<>();
     private final HashSet<Long> needsUpdate = new HashSet<>();
-    private final FixedCache<String, CompletableFuture<Message>> banLogCache = new FixedCache<>(1000);
+    // BANのあと、この分数以内に同じモデレーターがBANを解除したら、ソフトBANとして扱う
+    private final static int SOFTBAN_WINDOW_MINUTES = 2;
+    
+    /**
+     * モデレーションログに書いたBANの行。あとでソフトBANと分かったときに、同じケース番号で書き直すために覚えておく。
+     */
+    private record BanLog(CompletableFuture<Message> message, OffsetDateTime time, int caseNumber) {}
+    
+    private final FixedCache<String, BanLog> banLogCache = new FixedCache<>(1000);
     private final Vortex vortex;
     private boolean isStarted = false;
     
@@ -155,7 +164,7 @@ public class ModLogger
         }
         if(m==null)
             return num==-1 ? -4 : -3;
-        m.editMessage(m.getContentRaw().replaceAll("(?is)\n`\\[ Reason \\]` .+", "\n`[ Reason ]` "+FormatUtil.filterEveryone(reason))).queue();
+        m.editMessage(LogUtil.withReason(m.getContentRaw(), FormatUtil.filterEveryone(reason))).queue();
         return thiscase;
     }
     
@@ -168,7 +177,7 @@ public class ModLogger
         {
             try
             {
-                modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(now, 
+                modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(vortex.localizer(moderator.getGuild()), now, 
                                 vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), 
                                 i, moderator.getUser(), numMessages, target, criteria, reason)))
                         .addFiles(deletedMessages).queue();
@@ -184,7 +193,7 @@ public class ModLogger
             return;
         getCaseNumberAsync(modlog, i -> 
         {
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogStrikeFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogStrikeFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), givenStrikes, oldStrikes, newStrikes, target, reason))).queue();
         });
@@ -197,7 +206,7 @@ public class ModLogger
             return;
         getCaseNumberAsync(modlog, i -> 
         {
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogPardonFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogPardonFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), pardonedStrikes, oldStrikes, newStrikes, target, reason))).queue();
         });
@@ -211,7 +220,7 @@ public class ModLogger
         getCaseNumberAsync(modlog, i -> 
         {
             
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogRaidFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogRaidFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), enabled, reason))).queue();
         });
@@ -226,8 +235,8 @@ public class ModLogger
         getCaseNumberAsync(modlog, i -> 
         {
             modlog.sendMessage(FormatUtil.filterEveryone(minutes > 0 ? 
-                            LogUtil.modlogTimeFormat(now, timezone, i, moderator.getUser(), act, minutes, target, reason) :
-                            LogUtil.modlogUserFormat(now, timezone, i, moderator.getUser(), act, target, reason))).queue();
+                            LogUtil.modlogTimeFormat(vortex.localizer(moderator.getGuild()), now, timezone, i, moderator.getUser(), act, minutes, target, reason) :
+                            LogUtil.modlogUserFormat(vortex.localizer(moderator.getGuild()), now, timezone, i, moderator.getUser(), act, target, reason))).queue();
         });
     }
     
@@ -312,6 +321,7 @@ public class ModLogger
                     if(target==null)
                         target = modlog.getJDA().retrieveUserById(ale.getTargetIdLong()).submit().get(5, TimeUnit.SECONDS);
                     ZoneId timezone = vortex.getDatabase().settings.getSettings(guild).getTimezone();
+                    Localizer t = vortex.localizer(guild);
                     if(mod.isBot())
                     {
                         ParsedAuditReason parsed = LogUtil.parse(guild, reason);
@@ -334,14 +344,16 @@ public class ModLogger
                     {
                         if(banLogCache.contains(banCacheKey))
                         {
-                            Message banMsg = banLogCache.get(banCacheKey).get(5, TimeUnit.SECONDS);
-                            if(banMsg != null && banMsg.getTimeCreated().plusMinutes(2).isAfter(ale.getTimeCreated()))
+                            BanLog banLog = banLogCache.get(banCacheKey);
+                            Message banMsg = banLog.message().get(5, TimeUnit.SECONDS);
+                            if(banMsg != null && banMsg.getTimeCreated().plusMinutes(SOFTBAN_WINDOW_MINUTES).isAfter(ale.getTimeCreated()))
                             {
                                 // This is a softban, because the user was banned by the same mod within the past 2 minutes
-                                // We need to edit the existing modlog entry instead of making a new one
-                                banMsg.editMessage(banMsg.getContentRaw()
-                                        .replaceFirst(Action.BAN.getEmoji(), Action.SOFTBAN.getEmoji())
-                                        .replaceFirst(Action.BAN.getVerb(), Action.SOFTBAN.getVerb())).queue();
+                                // We need to edit the existing modlog entry instead of making a new one.
+                                // BANの行の語を置き換えるのではなく、同じケース番号でソフトBANの行を作り直す（行の文は言語で変わるため）。
+                                // 理由は、今の行に書かれているもの（/reason で直されているかもしれない）を引き継ぐ
+                                banMsg.editMessage(FormatUtil.filterEveryone(LogUtil.modlogUserFormat(t, banLog.time(), timezone, banLog.caseNumber(), 
+                                        mod, Action.SOFTBAN, target, LogUtil.reasonOf(banMsg.getContentRaw())))).queue();
                                 continue;
                             }
                             vortex.getDatabase().tempbans.clearBan(guild, ale.getTargetIdLong());
@@ -351,11 +363,12 @@ public class ModLogger
                     {
                         vortex.getDatabase().tempmutes.removeMute(guild, ale.getTargetIdLong());
                     }
+                    int caseNumber = getCaseNumber(modlog);
                     String msg = FormatUtil.filterEveryone(minutes > 0 ? 
-                            LogUtil.modlogTimeFormat(ale.getTimeCreated(), timezone, getCaseNumber(modlog), mod, act, minutes, target, reason) :
-                            LogUtil.modlogUserFormat(ale.getTimeCreated(), timezone, getCaseNumber(modlog), mod, act, target, reason));
+                            LogUtil.modlogTimeFormat(t, ale.getTimeCreated(), timezone, caseNumber, mod, act, minutes, target, reason) :
+                            LogUtil.modlogUserFormat(t, ale.getTimeCreated(), timezone, caseNumber, mod, act, target, reason));
                     if(act==Action.BAN)
-                        banLogCache.put(banCacheKey, modlog.sendMessage(msg).submit());
+                        banLogCache.put(banCacheKey, new BanLog(modlog.sendMessage(msg).submit(), ale.getTimeCreated(), caseNumber));
                     else
                         modlog.sendMessage(msg).queue();
                 }

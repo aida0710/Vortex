@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.config.GuildConfigService.Punishment;
 import com.jagrosh.vortex.config.InvalidSettingException;
 import com.jagrosh.vortex.database.managers.PunishmentManager;
@@ -67,6 +68,7 @@ public class PunishmentCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         Guild guild = event.getGuild();
         int strikes = event.getOption(STRIKES_OPTION, OptionMapping::getAsInt);
         String actionName = event.getOption(ACTION_OPTION, OptionMapping::getAsString);
@@ -78,25 +80,27 @@ public class PunishmentCommand extends AdminCommand
             if(actionName.equals(NONE))
             {
                 vortex.getGuildConfigService().removePunishment(guild, strikes);
-                message = "No action will be taken on `"+strikes+"` strikes.";
+                message = t.text("punishment.removed", strikes);
             }
             else
             {
                 Action action = Action.valueOf(actionName);
                 int minutes = minutesOf(action, timeText);
                 vortex.getGuildConfigService().setPunishment(guild, new Punishment(strikes, action, minutes));
-                message = "Users will now be `"+action.getVerb()+"` "+(minutes>0 ? "for "+FormatUtil.secondsToTime(minutes*(long)SECONDS_PER_MINUTE)+" " : "")
-                        +"upon reaching `"+strikes+"` strikes.";
+                String punished = "`" + t.text("logverb." + action.name()) + "`";
+                message = minutes > 0 
+                        ? t.text("punishment.setTimed", punished, strikes, FormatUtil.secondsToTime(minutes*(long)SECONDS_PER_MINUTE, t))
+                        : t.text("punishment.set", punished, strikes);
             }
         }
         catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error(invalid.getMessage())).queue();
+            event.reply(Replies.error(invalid.describe(t))).queue();
             return;
         }
         event.reply(Replies.success(message))
                 .setEmbeds(new EmbedBuilder().setColor(guild.getSelfMember().getColor())
-                        .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild))
+                        .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild, t))
                         .build())
                 .queue();
     }
@@ -111,7 +115,7 @@ public class PunishmentCommand extends AdminCommand
             return 0;
         int seconds = OtherUtil.parseTime(timeText);
         if(seconds <= 0)
-            throw new InvalidSettingException("Invalid time!");
+            throw new InvalidSettingException("invalidTime");
         return Math.max(1, seconds / SECONDS_PER_MINUTE);
     }
 }

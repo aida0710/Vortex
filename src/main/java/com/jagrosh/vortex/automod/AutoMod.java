@@ -20,6 +20,7 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.database.managers.AutomodManager;
 import com.jagrosh.vortex.automod.InviteResolver.ResolvedInvite;
 import com.jagrosh.vortex.database.managers.AutomodManager.AutomodSettings;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
 import com.jagrosh.vortex.automod.URLResolver.*;
 import com.jagrosh.vortex.utils.FixedCache;
@@ -177,7 +178,7 @@ public class AutoMod
                     && latestGuildJoin.containsKey(event.getGuild().getIdLong()) 
                     && latestGuildJoin.get(event.getGuild().getIdLong()).until(now, ChronoUnit.SECONDS)>RAIDMODE_QUIET_SECONDS)
             {
-                disableRaidMode(event.getGuild(), event.getGuild().getSelfMember(), now, "No recent join attempts");
+                disableRaidMode(event.getGuild(), event.getGuild().getSelfMember(), now, vortex.localizer(event.getGuild()).text("raidmode.reason.quiet"));
             }
             // otherwise, boot 'em
             else if(event.getGuild().getSelfMember().hasPermission(Permission.KICK_MEMBERS))
@@ -194,15 +195,14 @@ public class AutoMod
             long recent = event.getGuild().getMemberCache().stream().filter(m -> !m.getUser().isBot() && m.getTimeJoined().isAfter(min)).count();
             if(recent>=ams.raidmodeNumber)
             {
-                enableRaidMode(event.getGuild(), event.getGuild().getSelfMember(), now, "Maximum join rate exceeded ("+ams.raidmodeNumber+"/"+ams.raidmodeTime+"s)");
+                enableRaidMode(event.getGuild(), event.getGuild().getSelfMember(), now, vortex.localizer(event.getGuild()).text("raidmode.reason.joinRate", ams.raidmodeNumber, ams.raidmodeTime));
                 kicking = true;
             }
         }
         
         if(kicking)
         {
-            OtherUtil.safeDM(event.getUser(), "Sorry, **"+event.getGuild().getName()+"** is currently under lockdown. "
-                    + "Please try joining again later. Sorry for the inconvenience.", true, () -> 
+            OtherUtil.safeDM(event.getUser(), vortex.localizer(event.getGuild()).text("dm.raidKick", event.getGuild().getName()), true, () -> 
                     {
                         try
                         {
@@ -323,7 +323,8 @@ public class AutoMod
         // detect status of different automod features
         String shownText = shownText(message);
         String linkText = withDecodedCopy(shownText);
-        AutomodStatus currentStatus = new AutomodStatus();
+        Localizer t = vortex.localizer(message.getGuild());
+        AutomodStatus currentStatus = new AutomodStatus(t);
         if(preventSpam)
         {
             if(!isEdit)
@@ -365,7 +366,7 @@ public class AutoMod
         if(currentStatus.strikeTotal > 0)
         {
             vortex.getStrikeHandler().applyStrikes(message.getGuild().getSelfMember(), 
-                    latestTime(message), message.getAuthor(), currentStatus.strikeTotal, currentStatus.reason.toString().substring(2));
+                    latestTime(message), message.getAuthor(), currentStatus.strikeTotal, currentStatus.reasons());
         }
         
         // now, lets resolve links, but async
@@ -409,7 +410,12 @@ public class AutoMod
                     if(rstrikeTotal > 0)
                     {
                         vortex.getBasicLogger().logRedirectPath(message, llink, redirects);
-                        String rreason = ((containsInvite ? ", Advertising (Resolved Link)" : "") + (containsRef ? ", Referral Link (Resolved Link)" : "")).substring(2);
+                        List<String> resolvedReasons = new ArrayList<>();
+                        if(containsInvite)
+                            resolvedReasons.add(t.text("automod.reason.resolvedInvite"));
+                        if(containsRef)
+                            resolvedReasons.add(t.text("automod.reason.resolvedReferral"));
+                        String rreason = String.join(t.text("automod.reason.separator"), resolvedReasons);
                         try
                         {
                             message.delete().reason("Automod").queue(v->{}, f->{});
@@ -440,7 +446,8 @@ public class AutoMod
         boolean preventInvites = topic==null || !topic.toLowerCase().contains("{invites}");
         String name = withDecodedCopy(thread.getName());
         
-        AutomodStatus status = new AutomodStatus();
+        Localizer t = vortex.localizer(guild);
+        AutomodStatus status = new AutomodStatus(t);
         if(preventSpam)
             runAntiCopypasta(settings, status, name);
         if(preventInvites)
@@ -456,7 +463,7 @@ public class AutoMod
             punishedThreadNames.put(thread.getIdLong(), Boolean.TRUE);
         }
         vortex.getStrikeHandler().applyStrikes(guild.getSelfMember(), OffsetDateTime.now(), responsible.getUser(), 
-                status.strikeTotal, status.reason.toString().substring(2) + " (thread title)");
+                status.strikeTotal, t.text("automod.reason.threadTitle", status.reasons()));
         return true;
     }
     
@@ -494,7 +501,7 @@ public class AutoMod
 
         if(offenses==settings.dupeDeleteThresh)
         {
-            currentStatus.channelWarning = "Please stop spamming.";
+            currentStatus.channelWarning = currentStatus.t.text("automod.warning.spam");
             purgeMessages(message.getGuild(), m -> m.getAuthorId()==message.getAuthor().getIdLong() 
                     && m.getTimeCreated().plusMinutes(DUPLICATE_PURGE_MINUTES).isAfter(now));
         }
@@ -504,7 +511,7 @@ public class AutoMod
         if(offenses >= settings.dupeStrikeThresh)
         {
             currentStatus.addStrikes(settings.dupeStrikes);
-            currentStatus.appendReason("Duplicate messages");
+            currentStatus.appendReason("automod.reason.duplicates");
         }
     }
     
@@ -516,7 +523,7 @@ public class AutoMod
         if(mentions > settings.maxMentions)
         {
             currentStatus.addStrikes((int)(mentions - settings.maxMentions));
-            currentStatus.appendReason("Mentioning " + mentions + " users");
+            currentStatus.appendReason("automod.reason.userMentions", mentions);
             currentStatus.deleteMessage();
         }
     }
@@ -529,7 +536,7 @@ public class AutoMod
         if(mentions > settings.maxRoleMentions)
         {
             currentStatus.addStrikes((int)(mentions - settings.maxRoleMentions));
-            currentStatus.appendReason("Mentioning " + mentions + " roles");
+            currentStatus.appendReason("automod.reason.roleMentions", mentions);
             currentStatus.deleteMessage();
         }
     }
@@ -542,7 +549,7 @@ public class AutoMod
             if(count > settings.maxLines)
             {
                 currentStatus.addStrikes((int) Math.ceil((double)(count-settings.maxLines)/settings.maxLines));
-                currentStatus.appendReason("Message contained " + count + " newlines");
+                currentStatus.appendReason("automod.reason.lines", count);
                 currentStatus.deleteMessage();
             }
         }
@@ -556,7 +563,7 @@ public class AutoMod
         if(copypastaName!=null)
         {
             currentStatus.addStrikes(settings.copypastaStrikes);
-            currentStatus.appendReason(copypastaName + " copypasta");
+            currentStatus.appendReason("automod.reason.copypasta", copypastaName);
             currentStatus.deleteMessage();
         }
     }
@@ -572,7 +579,7 @@ public class AutoMod
                 || message.getMentions().getRoles().stream().anyMatch(role -> role.getName().equalsIgnoreCase("everyone") || role.getName().equalsIgnoreCase("here")))
         {
             currentStatus.addStrikes(settings.everyoneStrikes);
-            currentStatus.appendReason("Attempted @\u0435veryone/here"); // cyrillic e
+            currentStatus.appendReason("automod.reason.everyone");
             currentStatus.deleteMessage();
         }
     }
@@ -590,7 +597,7 @@ public class AutoMod
             if(invite.isAdvertisementIn(guild.getIdLong(), inviteWhitelist))
             {
                 currentStatus.addStrikes(settings.inviteStrikes);
-                currentStatus.appendReason("Advertising");
+                currentStatus.appendReason("automod.reason.invite");
                 currentStatus.deleteMessage();
                 return;
             }
@@ -618,7 +625,7 @@ public class AutoMod
         if(found)
         {
             currentStatus.addStrikes(settings.refStrikes);
-            currentStatus.appendReason("Referral link");
+            currentStatus.appendReason("automod.reason.referral");
             currentStatus.deleteMessage();
         }
     }
@@ -634,7 +641,7 @@ public class AutoMod
         if(mostStrikesFilter != null)
         {
             currentStatus.addStrikes(mostStrikesFilter.strikes);
-            currentStatus.appendReason("'" + mostStrikesFilter.name + "' Filter");
+            currentStatus.appendReason("automod.reason.filter", mostStrikesFilter.name);
             currentStatus.deleteMessage();
         }
     }
@@ -736,21 +743,41 @@ public class AutoMod
         return m.isEdited() ? m.getTimeEdited(): m.getTimeCreated();
     }
     
+    /**
+     * 1つのメッセージ（またはスレッド名）への検査の結果。
+     */
     private class AutomodStatus
     {
+        private final Localizer t;
+        private final List<String> reasons = new ArrayList<>();
         private int strikeTotal = 0;
         private boolean deleteMessage = false;
         private String channelWarning = null;
-        private StringBuilder reason = new StringBuilder();
+        
+        private AutomodStatus(Localizer t)
+        {
+            this.t = t;
+        }
         
         private void deleteMessage()
         {
             this.deleteMessage = true;
         }
         
-        private void appendReason(String input)
+        /**
+         * @param key 理由の文のキー（automod.reason.*）
+         */
+        private void appendReason(String key, Object... args)
         {
-            reason.append(", ").append(input);
+            reasons.add(t.text(key, args));
+        }
+        
+        /**
+         * @return ストライクの理由を、サーバーの言語で並べたもの
+         */
+        private String reasons()
+        {
+            return String.join(t.text("automod.reason.separator"), reasons);
         }
         
         private void addStrikes(int value)

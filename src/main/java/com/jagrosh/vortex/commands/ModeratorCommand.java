@@ -16,6 +16,7 @@
 package com.jagrosh.vortex.commands;
 
 import com.jagrosh.vortex.Vortex;
+import com.jagrosh.vortex.i18n.Localizer;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
@@ -61,6 +62,14 @@ public abstract class ModeratorCommand implements SlashCommand
     }
     
     /**
+     * @return コマンドが使われたサーバーの言語で、応答の文を取り出す口
+     */
+    protected Localizer text(SlashCommandInteractionEvent event)
+    {
+        return vortex.localizer(event.getGuild());
+    }
+    
+    /**
      * 応答を保留済みのコマンドの続きを、別スレッドで実行する（履歴の取得のように待ちの長い処理のため）。
      * 途中で例外が出ても応答が保留のまま残らないよう、エラーを応答する。
      */
@@ -75,7 +84,7 @@ public abstract class ModeratorCommand implements SlashCommand
             catch(RuntimeException failure)
             {
                 LOG.error("Exception in command /" + event.getName(), failure);
-                event.getHook().sendMessage(Replies.error("An unexpected error occurred.")).queue();
+                event.getHook().sendMessage(Replies.error(text(event).text("command.unexpectedError"))).queue();
             }
         });
     }
@@ -87,7 +96,7 @@ public abstract class ModeratorCommand implements SlashCommand
     {
         if(event.getGuild().getSelfMember().hasPermission(event.getGuildChannel(), permissions))
             return true;
-        event.reply(Replies.error("I need the following permissions to do that: " + CommandAccess.listPermissions(permissions)))
+        event.reply(Replies.error(text(event).text("command.botNeedsPermissions", CommandAccess.listPermissions(permissions))))
                 .setEphemeral(true).queue();
         return false;
     }

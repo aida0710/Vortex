@@ -43,12 +43,12 @@ public class SettingsCommand extends AdminCommand
     public void execute(SlashCommandInteractionEvent event)
     {
         Guild guild = event.getGuild();
-        event.reply(FormatUtil.filterEveryone("**" + guild.getSelfMember().getUser().getName() + "** settings on **" + guild.getName() + "**:"))
+        event.reply(FormatUtil.filterEveryone(text(event).text("settings.title", guild.getSelfMember().getUser().getName(), guild.getName())))
                 .setEmbeds(new EmbedBuilder()
-                        .addField(vortex.getDatabase().settings.getSettingsDisplay(guild))
-                        .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild))
-                        .addField(vortex.getDatabase().automod.getSettingsDisplay(guild))
-                        .addField(vortex.getDatabase().filters.getFiltersDisplay(guild))
+                        .addField(vortex.getDatabase().settings.getSettingsDisplay(guild, text(event)))
+                        .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild, text(event)))
+                        .addField(vortex.getDatabase().automod.getSettingsDisplay(guild, text(event)))
+                        .addField(vortex.getDatabase().filters.getFiltersDisplay(guild, text(event)))
                         .setColor(guild.getSelfMember().getColor())
                         .build())
                 .queue();

@@ -68,7 +68,7 @@ public class FilterCommand extends AdminCommand
             case "add" -> event.reply(add(event)).queue();
             case "remove" -> event.reply(remove(event)).queue();
             default -> event.replyEmbeds(new EmbedBuilder().setColor(event.getGuild().getSelfMember().getColor())
-                    .addField(vortex.getDatabase().filters.getFiltersDisplay(event.getGuild())).build()).queue();
+                    .addField(vortex.getDatabase().filters.getFiltersDisplay(event.getGuild(), text(event))).build()).queue();
         }
     }
     
@@ -80,12 +80,11 @@ public class FilterCommand extends AdminCommand
                     event.getOption(NAME_OPTION, OptionMapping::getAsString), 
                     event.getOption(STRIKES_OPTION, OptionMapping::getAsInt), 
                     event.getOption(WORDS_OPTION, OptionMapping::getAsString)));
-            return Replies.success("Filter *" + filter.name + "* (`" + filter.strikes + " " + Action.STRIKE.getEmoji() 
-                    + "`) successfully created with filtered terms:\n" + filter.printContentEscaped());
+            return Replies.success(text(event).text("filter.created", filter.name, filter.strikes, Action.STRIKE.getEmoji(), filter.printContentEscaped()));
         }
         catch(InvalidSettingException invalid)
         {
-            return Replies.error(invalid.getMessage());
+            return Replies.error(invalid.describe(text(event)));
         }
     }
     
@@ -93,6 +92,6 @@ public class FilterCommand extends AdminCommand
     {
         String name = event.getOption(NAME_OPTION, OptionMapping::getAsString);
         Filter filter = vortex.getGuildConfigService().removeFilter(event.getGuild(), name);
-        return filter == null ? Replies.error("Filter `" + name + "` could not be found") : Replies.success("Removed filter `" + filter.name + "`");
+        return filter == null ? Replies.error(text(event).text("filter.notFound", name)) : Replies.success(text(event).text("filter.removed", filter.name));
     }
 }

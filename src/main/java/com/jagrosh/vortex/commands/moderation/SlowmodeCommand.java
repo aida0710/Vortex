@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.moderation;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
 import com.jagrosh.vortex.utils.OtherUtil;
@@ -58,15 +59,16 @@ public class SlowmodeCommand extends ModeratorCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         if(!(event.getGuildChannel() instanceof ISlowmodeChannel channel))
         {
-            event.reply(Replies.error("Slowmode is not available in this type of channel.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("slowmode.unavailable"))).setEphemeral(true).queue();
             return;
         }
         String intervalText = event.getOption(INTERVAL_OPTION, OptionMapping::getAsString);
         if(intervalText == null)
         {
-            event.reply(currentState(channel)).queue();
+            event.reply(currentState(t, channel)).queue();
             return;
         }
         if(!ensureBotPermissions(event, Permission.MANAGE_CHANNEL))
@@ -75,13 +77,13 @@ public class SlowmodeCommand extends ModeratorCommand
         {
             vortex.getDatabase().tempslowmodes.clearSlowmode(channel.getIdLong());
             channel.getManager().setSlowmode(0).reason(LogUtil.auditReasonFormat(event.getMember(), "Disabled slowmode")).queue();
-            event.reply(Replies.success("Disabled slowmode!")).queue();
+            event.reply(Replies.success(t.text("slowmode.disabledNow"))).queue();
             return;
         }
         int interval = OtherUtil.parseTime(intervalText);
         if(interval <= 0 || interval > ISlowmodeChannel.MAX_SLOWMODE)
         {
-            event.reply(Replies.error("The interval must be between 1 second and "+FormatUtil.secondsToTimeCompact(ISlowmodeChannel.MAX_SLOWMODE)+"!"))
+            event.reply(Replies.error(t.text("slowmode.intervalRange", FormatUtil.secondsToTimeCompact(ISlowmodeChannel.MAX_SLOWMODE))))
                     .setEphemeral(true).queue();
             return;
         }
@@ -89,7 +91,7 @@ public class SlowmodeCommand extends ModeratorCommand
         int duration = durationText == null ? 0 : OtherUtil.parseTime(durationText);
         if(durationText != null && duration <= 0)
         {
-            event.reply(Replies.error("Invalid slowmode duration time!")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("slowmode.invalidDuration"))).setEphemeral(true).queue();
             return;
         }
         channel.getManager().setSlowmode(interval)
@@ -103,17 +105,17 @@ public class SlowmodeCommand extends ModeratorCommand
                             () -> vortex.getDatabase().tempslowmodes.setSlowmode(channel.getIdLong(), Instant.now().plus(duration, ChronoUnit.SECONDS)),
                             OWN_UPDATE_EVENT_WAIT_SECONDS, TimeUnit.SECONDS);
                 });
-        event.reply(Replies.success("Enabled slowmode with 1 message every " + FormatUtil.secondsToTimeCompact(interval) 
-                + (duration > 0 ? " for "+FormatUtil.secondsToTimeCompact(duration) : "")+".")).queue();
+        event.reply(Replies.success(t.text("slowmode.enabledNow", FormatUtil.secondsToTimeCompact(interval), 
+                duration > 0 ? t.text("duration.for", FormatUtil.secondsToTimeCompact(duration)) : ""))).queue();
     }
     
-    private String currentState(ISlowmodeChannel channel)
+    private String currentState(Localizer t, ISlowmodeChannel channel)
     {
         int interval = channel.getSlowmode();
         if(interval <= 0)
-            return "Slowmode is disabled.";
+            return t.text("slowmode.isDisabled");
         int remaining = vortex.getDatabase().tempslowmodes.timeUntilDisableSlowmode(channel.getIdLong());
-        return "Slowmode is enabled with 1 message every "+FormatUtil.secondsToTimeCompact(interval)
-                +(remaining > 0 ? " for "+FormatUtil.secondsToTimeCompact(remaining) : "")+".";
+        return t.text("slowmode.isEnabled", FormatUtil.secondsToTimeCompact(interval), 
+                remaining > 0 ? t.text("duration.for", FormatUtil.secondsToTimeCompact(remaining)) : "");
     }
 }

@@ -54,6 +54,7 @@ public class WebJsonTest
         assertEquals("22", general.moderatorRoleId());
         assertNull(general.mutedRoleId());
         assertEquals("Asia/Tokyo", general.timezone());
+        assertNull(general.botLanguage());
         assertEquals("12", general.logChannels().get("mod"));
     }
     

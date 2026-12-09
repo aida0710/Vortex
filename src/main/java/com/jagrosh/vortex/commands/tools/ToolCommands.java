@@ -77,12 +77,12 @@ public class ToolCommands
             String character = event.getOption(CHARACTER_OPTION, String.valueOf(OtherUtil.DEHOIST_ORIGINAL[0]), OptionMapping::getAsString);
             if(character.length() != 1 || new String(OtherUtil.DEHOIST_ORIGINAL).indexOf(character.charAt(0)) == -1)
             {
-                event.reply(Replies.error("Provided symbol must be one character of the following: "+OtherUtil.DEHOIST_JOINED)).setEphemeral(true).queue();
+                event.reply(Replies.error(text(event).text("settingError.invalidDehoistCharacter", OtherUtil.DEHOIST_JOINED))).setEphemeral(true).queue();
                 return;
             }
             char symbol = character.charAt(0);
             long count = event.getGuild().getMembers().stream().filter(member -> OtherUtil.dehoist(member, symbol)).count();
-            event.reply(Replies.success("Dehoisting `"+count+"` members with names starting with `"+symbol+"` or higher.")).queue();
+            event.reply(Replies.success(text(event).text("dehoist.started", count, symbol))).queue();
         }
     }
     
@@ -155,8 +155,8 @@ public class ToolCommands
                         .filter(invite -> invite.getInviter() != null && !invite.getInviter().isBot() && invite.getUses() <= uses)
                         .collect(Collectors.toList());
                 toPrune.forEach(invite -> invite.delete().queue());
-                event.getHook().sendMessage(Replies.success("Deleting `"+toPrune.size()+"` invites with `"+uses+"` or fewer uses.")).queue();
-            }, failure -> event.getHook().sendMessage(Replies.error("Failed to retrieve the invites of this server.")).queue());
+                event.getHook().sendMessage(Replies.success(text(event).text("inviteprune.started", toPrune.size(), uses))).queue();
+            }, failure -> event.getHook().sendMessage(Replies.error(text(event).text("inviteprune.failed"))).queue());
         }
     }
     
@@ -193,7 +193,7 @@ public class ToolCommands
                 case "safe" -> vortex.getAutoMod().loadSafeDomains();
                 default -> vortex.getAutoMod().loadCopypastas();
             }
-            event.reply(Replies.success("Reloaded the list.")).setEphemeral(true).queue();
+            event.reply(Replies.success(text(event).text("reload.done"))).setEphemeral(true).queue();
         }
     }
 }

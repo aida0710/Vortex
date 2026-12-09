@@ -16,6 +16,9 @@
 package com.jagrosh.vortex.utils;
 
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
+import com.jagrosh.vortex.i18n.Localizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
@@ -124,47 +127,29 @@ public class FormatUtil {
         return sb.toString();
     }
     
-    public static String secondsToTime(long timeseconds)
+    private final static int SECONDS_PER_MINUTE = 60;
+    private final static int SECONDS_PER_HOUR = 60*SECONDS_PER_MINUTE;
+    private final static int SECONDS_PER_DAY = 24*SECONDS_PER_HOUR;
+    private final static int SECONDS_PER_WEEK = 7*SECONDS_PER_DAY;
+    private final static int SECONDS_PER_YEAR = 365*SECONDS_PER_DAY;
+    
+    /**
+     * @return 「**2** hours, **30** minutes」「**2**時間 **30**分」のような、その言語での期間の表記
+     */
+    public static String secondsToTime(long seconds, Localizer t)
     {
-        StringBuilder builder = new StringBuilder();
-        int years = (int)(timeseconds / (60*60*24*365));
-        if(years>0)
+        List<String> parts = new ArrayList<>();
+        long rest = seconds;
+        String[] units = {"time.years", "time.weeks", "time.days", "time.hours", "time.minutes", "time.seconds"};
+        int[] unitSeconds = {SECONDS_PER_YEAR, SECONDS_PER_WEEK, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE, 1};
+        for(int i = 0; i < units.length; i++)
         {
-            builder.append("**").append(years).append("** years, ");
-            timeseconds = timeseconds % (60*60*24*365);
+            long amount = rest / unitSeconds[i];
+            if(amount > 0)
+                parts.add(t.text(units[i], amount));
+            rest %= unitSeconds[i];
         }
-        int weeks = (int)(timeseconds / (60*60*24*7));
-        if(weeks>0)
-        {
-            builder.append("**").append(weeks).append("** weeks, ");
-            timeseconds = timeseconds % (60*60*24*7);
-        }
-        int days = (int)(timeseconds / (60*60*24));
-        if(days>0)
-        {
-            builder.append("**").append(days).append("** days, ");
-            timeseconds = timeseconds % (60*60*24);
-        }
-        int hours = (int)(timeseconds / (60*60));
-        if(hours>0)
-        {
-            builder.append("**").append(hours).append("** hours, ");
-            timeseconds = timeseconds % (60*60);
-        }
-        int minutes = (int)(timeseconds / (60));
-        if(minutes>0)
-        {
-            builder.append("**").append(minutes).append("** minutes, ");
-            timeseconds = timeseconds % (60);
-        }
-        if(timeseconds>0)
-            builder.append("**").append(timeseconds).append("** seconds");
-        String str = builder.toString();
-        if(str.endsWith(", "))
-            str = str.substring(0,str.length()-2);
-        if(str.isEmpty())
-            str="**No time**";
-        return str;
+        return parts.isEmpty() ? t.text("time.none") : String.join(t.text("time.separator"), parts);
     }
     
     public static String secondsToTimeCompact(long timeseconds)

@@ -14,8 +14,6 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    /** 理由の種類（サーバーの InvalidSettingException の code）。付いていなければ空文字 */
-    readonly code: string = '',
   ) {
     super(message);
   }
@@ -25,22 +23,33 @@ const UNAUTHORIZED = 401;
 // 設定を変えるリクエストに必須のヘッダー（サーバーのCSRF対策。WebServer.java の CSRF_HEADER）
 const CSRF_HEADER = { 'X-Vortex-Request': '1' };
 
+// サーバーが断った理由の文を、画面と同じ言語で受け取るためのヘッダー（WebServer.java の LANGUAGE_HEADER）
+const LANGUAGE_HEADER = 'X-Vortex-Language';
+let pageLanguage = '';
+
+/** 画面の言語をサーバーに知らせる。以後のリクエストに付く */
+export function setPageLanguage(language: string): void {
+  pageLanguage = language;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { credentials: 'same-origin', ...init });
-  if (!response.ok) {
-    const { message, code } = await errorOf(response);
-    throw new ApiError(response.status, message, code);
-  }
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    ...init,
+    headers: { ...init?.headers, [LANGUAGE_HEADER]: pageLanguage },
+  });
+  if (!response.ok) throw new ApiError(response.status, await errorOf(response));
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-async function errorOf(response: Response): Promise<{ message: string; code: string }> {
+/** @returns サーバーが返した、断った理由の文 */
+async function errorOf(response: Response): Promise<string> {
   const text = await response.text();
   try {
-    const parsed = JSON.parse(text) as { error?: string; title?: string; code?: string };
-    return { message: parsed.error ?? parsed.title ?? text, code: parsed.code ?? '' };
+    const parsed = JSON.parse(text) as { error?: string; title?: string };
+    return parsed.error ?? parsed.title ?? text;
   } catch {
-    return { message: text || `HTTP ${response.status}`, code: '' };
+    return text || `HTTP ${response.status}`;
   }
 }
 

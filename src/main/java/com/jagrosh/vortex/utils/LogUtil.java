@@ -16,6 +16,7 @@
 package com.jagrosh.vortex.utils;
 
 import com.jagrosh.vortex.Action;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -36,66 +37,79 @@ import net.dv8tion.jda.api.sharding.ShardManager;
  */
 public class LogUtil
 {
-    // Constants
+    // 理由が指定されなかったときに書く文字列。/reason が「理由の無いケース」を探すのに使うので、訳さない
     private final static String NO_REASON = "[no reason specified]";
     
-    // Channel logging formats
+    // モデレーションログの行の、Botが読み戻す部分（訳さない）。
+    // 行頭の「`[時刻]` `[ケース番号]`」からケース番号を取り出し、末尾の「`[ Reason ]`」以降を /reason が書き換える
     private final static String LOG_TIME = "`[%s]`";
     private final static String MODLOG_CASE = " `[%d]`";
-    private final static String EMOJI = " %s";
-    private final static String ACTION = " %s";
-    private final static String MODERATOR = " %s";
-    private final static String TARGET_USER = " %s";
-    private final static String REASON = "\n`[ Reason ]` %s";
+    private final static String REASON_HEADING = "\n`[ Reason ]` ";
     
-    private final static String MODLOG_USER_FORMAT   = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + ACTION + TARGET_USER + REASON;
-    private final static String MODLOG_TIME_FORMAT   = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + ACTION + TARGET_USER + " for %s" + REASON;
-    private final static String MODLOG_CLEAN_FORMAT  = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + ACTION + " `%d` messages in %s\n`[Criteria]` %s" + REASON;
-    private final static String MODLOG_STRIKE_FORMAT = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + " gave `%d` strikes `[%d → %d]` to" + TARGET_USER + REASON;
-    private final static String MODLOG_PARDON_FORMAT = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + " pardoned `%d` strikes `[%d → %d]` from" + TARGET_USER + REASON;
-    private final static String MODLOG_RAID_FORMAT   = LOG_TIME + MODLOG_CASE + EMOJI + MODERATOR + " `%s` anti-raid mode" + REASON;
-    
-    private final static String BASICLOG_FORMAT = LOG_TIME + EMOJI + " %s";
+    private final static String BASICLOG_FORMAT = LOG_TIME + " %s %s";
     
     // Modlog methods
-    public static String modlogUserFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, Action action, User target, String reason)
+    public static String modlogUserFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, Action action, User target, String reason)
     {
-        return String.format(MODLOG_USER_FORMAT, timeF(time, zone), caseNum, action.getEmoji(), FormatUtil.formatUser(moderator), 
-                action.getVerb(), FormatUtil.formatFullUser(target), 
-                reasonF(reason));
+        return modlogLine(time, zone, caseNum, action.getEmoji(), reason, 
+                t.text("modlog.user", FormatUtil.formatUser(moderator), t.text("logverb." + action.name()), FormatUtil.formatFullUser(target)));
     }
     
-    public static String modlogTimeFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, Action action, long minutes, User target, String reason)
+    public static String modlogTimeFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, Action action, long minutes, User target, String reason)
     {
-        return String.format(MODLOG_TIME_FORMAT, timeF(time, zone), caseNum, action.getEmoji(), FormatUtil.formatUser(moderator), 
-                action.getVerb(), FormatUtil.formatFullUser(target), 
-                FormatUtil.secondsToTime(minutes*60), reasonF(reason));
+        return modlogLine(time, zone, caseNum, action.getEmoji(), reason, 
+                t.text("modlog.timed", FormatUtil.formatUser(moderator), t.text("logverb." + action.name()), FormatUtil.formatFullUser(target), 
+                        FormatUtil.secondsToTime(minutes*60, t)));
     }
     
-    public static String modlogCleanFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int numMessages, GuildMessageChannel channel, String criteria, String reason)
+    public static String modlogCleanFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int numMessages, GuildMessageChannel channel, String criteria, String reason)
     {
-        return String.format(MODLOG_CLEAN_FORMAT, timeF(time, zone), caseNum, Action.CLEAN.getEmoji(), FormatUtil.formatUser(moderator), 
-                Action.CLEAN.getVerb(), numMessages, channel.getAsMention(), criteria, reasonF(reason));
+        return modlogLine(time, zone, caseNum, Action.CLEAN.getEmoji(), reason, 
+                t.text("modlog.clean", FormatUtil.formatUser(moderator), numMessages, channel.getAsMention(), criteria));
     }
     
-    public static String modlogStrikeFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int givenStrikes, int oldStrikes, int newStrikes, User target, String reason)
+    public static String modlogStrikeFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int givenStrikes, int oldStrikes, int newStrikes, User target, String reason)
     {
-        return String.format(MODLOG_STRIKE_FORMAT, timeF(time, zone), caseNum, Action.STRIKE.getEmoji(), FormatUtil.formatUser(moderator),
-                givenStrikes, oldStrikes, newStrikes, FormatUtil.formatFullUser(target), 
-                reasonF(reason));
+        return modlogLine(time, zone, caseNum, Action.STRIKE.getEmoji(), reason, 
+                t.text("modlog.strike", FormatUtil.formatUser(moderator), givenStrikes, oldStrikes, newStrikes, FormatUtil.formatFullUser(target)));
     }
     
-    public static String modlogPardonFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int pardonedStrikes, int oldStrikes, int newStrikes, User target, String reason)
+    public static String modlogPardonFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, int pardonedStrikes, int oldStrikes, int newStrikes, User target, String reason)
     {
-        return String.format(MODLOG_PARDON_FORMAT, timeF(time, zone), caseNum, Action.PARDON.getEmoji(), FormatUtil.formatUser(moderator),
-                pardonedStrikes, oldStrikes, newStrikes, FormatUtil.formatFullUser(target), 
-                reasonF(reason));
+        return modlogLine(time, zone, caseNum, Action.PARDON.getEmoji(), reason, 
+                t.text("modlog.pardon", FormatUtil.formatUser(moderator), pardonedStrikes, oldStrikes, newStrikes, FormatUtil.formatFullUser(target)));
     }
     
-    public static String modlogRaidFormat(OffsetDateTime time, ZoneId zone, int caseNum, User moderator, boolean enabled, String reason)
+    public static String modlogRaidFormat(Localizer t, OffsetDateTime time, ZoneId zone, int caseNum, User moderator, boolean enabled, String reason)
     {
-        return String.format(MODLOG_RAID_FORMAT, timeF(time, zone), caseNum, enabled ? Action.RAIDMODE.getEmoji() : Action.NORAIDMODE.getEmoji(), FormatUtil.formatUser(moderator),
-                enabled ? "ENABLED" : "DISABLED", reasonF(reason));
+        return modlogLine(time, zone, caseNum, enabled ? Action.RAIDMODE.getEmoji() : Action.NORAIDMODE.getEmoji(), reason, 
+                t.text("modlog.raid", FormatUtil.formatUser(moderator), t.text(enabled ? "modlog.raidEnabled" : "modlog.raidDisabled")));
+    }
+    
+    /**
+     * @param description 何が起きたかを、サーバーの言語で書いた文
+     */
+    private static String modlogLine(OffsetDateTime time, ZoneId zone, int caseNum, String emoji, String reason, String description)
+    {
+        return String.format(LOG_TIME + MODLOG_CASE, timeF(time, zone), caseNum) + " " + emoji + " " + description + REASON_HEADING + reasonF(reason);
+    }
+    
+    /**
+     * @return モデレーションログの行に書かれている理由。理由の見出しが無ければ空文字
+     */
+    public static String reasonOf(String modlogLine)
+    {
+        int heading = modlogLine.indexOf(REASON_HEADING);
+        return heading == -1 ? "" : modlogLine.substring(heading + REASON_HEADING.length());
+    }
+    
+    /**
+     * @return モデレーションログの行の理由を、newReason に書き換えたもの
+     */
+    public static String withReason(String modlogLine, String newReason)
+    {
+        int heading = modlogLine.indexOf(REASON_HEADING);
+        return (heading == -1 ? modlogLine : modlogLine.substring(0, heading)) + REASON_HEADING + newReason;
     }
     
     public static int isCase(Message m, int caseNum)

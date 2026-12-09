@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.CommandAccess;
 import com.jagrosh.vortex.commands.Replies;
 import com.jagrosh.vortex.commands.SlashCommand;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.moderation.ModerationService;
 import com.jagrosh.vortex.moderation.ModerationService.Result;
 import com.jagrosh.vortex.moderation.UserIdList;
@@ -65,18 +66,15 @@ public class UserActionCommand implements SlashCommand
     private final Vortex vortex;
     private final String name;
     private final String description;
-    // 「Successfully banned …」の banned にあたる語
-    private final String pastTense;
     private final Permission requiredPermission;
     private final boolean takesDuration;
     private final Action action;
     
-    public UserActionCommand(Vortex vortex, String name, String description, String pastTense, Permission requiredPermission, boolean takesDuration, Action action)
+    public UserActionCommand(Vortex vortex, String name, String description, Permission requiredPermission, boolean takesDuration, Action action)
     {
         this.vortex = vortex;
         this.name = name;
         this.description = description;
-        this.pastTense = pastTense;
         this.requiredPermission = requiredPermission;
         this.takesDuration = takesDuration;
         this.action = action;
@@ -87,22 +85,21 @@ public class UserActionCommand implements SlashCommand
      */
     public static List<SlashCommand> all(Vortex vortex)
     {
-        ModerationService service = vortex.getModerationService();
         return List.of(
-            new UserActionCommand(vortex, "ban", "Bans users, optionally for a limited time", "banned", Permission.BAN_MEMBERS, true, 
-                    (moderator, userId, minutes, reason) -> service.ban(moderator, userId, minutes, ModerationService.BAN_DELETE_DAYS, reason)),
-            new UserActionCommand(vortex, "silentban", "Bans users without deleting their recent messages", "banned", Permission.BAN_MEMBERS, true, 
-                    (moderator, userId, minutes, reason) -> service.ban(moderator, userId, minutes, 0, reason)),
-            new UserActionCommand(vortex, "softban", "Bans and immediately unbans users to delete their recent messages", "softbanned", Permission.BAN_MEMBERS, false, 
-                    (moderator, userId, minutes, reason) -> service.softban(moderator, userId, reason)),
-            new UserActionCommand(vortex, "unban", "Unbans users", "unbanned", Permission.BAN_MEMBERS, false, 
-                    (moderator, userId, minutes, reason) -> service.unban(moderator, userId, reason)),
-            new UserActionCommand(vortex, "kick", "Kicks users", "kicked", Permission.KICK_MEMBERS, false, 
-                    (moderator, userId, minutes, reason) -> service.kick(moderator, userId, reason)),
-            new UserActionCommand(vortex, "mute", "Mutes users, optionally for a limited time", "muted", Permission.MODERATE_MEMBERS, true, 
-                    service::mute),
-            new UserActionCommand(vortex, "unmute", "Unmutes users", "unmuted", Permission.MODERATE_MEMBERS, false, 
-                    (moderator, userId, minutes, reason) -> service.unmute(moderator, userId, reason))
+            new UserActionCommand(vortex, "ban", "Bans users, optionally for a limited time", Permission.BAN_MEMBERS, true, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().ban(moderator, userId, minutes, ModerationService.BAN_DELETE_DAYS, reason)),
+            new UserActionCommand(vortex, "silentban", "Bans users without deleting their recent messages", Permission.BAN_MEMBERS, true, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().ban(moderator, userId, minutes, 0, reason)),
+            new UserActionCommand(vortex, "softban", "Bans and immediately unbans users to delete their recent messages", Permission.BAN_MEMBERS, false, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().softban(moderator, userId, reason)),
+            new UserActionCommand(vortex, "unban", "Unbans users", Permission.BAN_MEMBERS, false, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().unban(moderator, userId, reason)),
+            new UserActionCommand(vortex, "kick", "Kicks users", Permission.KICK_MEMBERS, false, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().kick(moderator, userId, reason)),
+            new UserActionCommand(vortex, "mute", "Mutes users, optionally for a limited time", Permission.MODERATE_MEMBERS, true, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().mute(moderator, userId, minutes, reason)),
+            new UserActionCommand(vortex, "unmute", "Unmutes users", Permission.MODERATE_MEMBERS, false, 
+                    (moderator, userId, minutes, reason) -> vortex.getModerationService().unmute(moderator, userId, reason))
         );
     }
 
@@ -127,21 +124,22 @@ public class UserActionCommand implements SlashCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = vortex.localizer(event.getGuild());
         Permission botPermission = botPermission(event);
         if(!event.getGuild().getSelfMember().hasPermission(botPermission))
         {
-            event.reply(Replies.error("I need the " + botPermission.getName() + " permission to do that.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("command.botNeedsPermission", botPermission.getName()))).setEphemeral(true).queue();
             return;
         }
         Set<Long> userIds = UserIdList.parse(event.getOption(USERS_OPTION, OptionMapping::getAsString));
         if(userIds.isEmpty())
         {
-            event.reply(Replies.error("Please include at least one user (@mention or ID)!")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("command.usersRequired"))).setEphemeral(true).queue();
             return;
         }
         if(userIds.size() > MAX_TARGETS)
         {
-            event.reply(Replies.error("Please include at most " + MAX_TARGETS + " users at once.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("command.tooManyUsers", MAX_TARGETS))).setEphemeral(true).queue();
             return;
         }
         int minutes = 0;
@@ -151,7 +149,7 @@ public class UserActionCommand implements SlashCommand
             minutes = minutesOf(durationText);
             if(minutes <= 0)
             {
-                event.reply(Replies.error("`" + durationText + "` is not a valid duration. Use a form such as `30m`, `12h` or `7d`.")).setEphemeral(true).queue();
+                event.reply(Replies.error(t.text("command.invalidDuration", durationText))).setEphemeral(true).queue();
                 return;
             }
         }
@@ -165,9 +163,9 @@ public class UserActionCommand implements SlashCommand
                 .collect(Collectors.toList());
         CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new)).thenRun(() -> 
         {
-            String duration = finalMinutes == 0 ? "" : " for " + FormatUtil.secondsToTimeCompact(finalMinutes * 60L);
+            String duration = finalMinutes == 0 ? "" : t.text("duration.for", FormatUtil.secondsToTimeCompact(finalMinutes * 60L));
             String report = pending.stream().map(CompletableFuture::join)
-                    .map(result -> describe(result, duration))
+                    .map(result -> describe(t, result, duration))
                     .collect(Collectors.joining("\n"));
             event.getHook().sendMessage(report).queue();
         });
@@ -193,19 +191,20 @@ public class UserActionCommand implements SlashCommand
         return Math.max(1, (int)Math.round(seconds / 60.0));
     }
     
-    private String describe(Result result, String duration)
+    private String describe(Localizer t, Result result, String duration)
     {
         String user = "<@" + result.userId() + ">";
+        String verb = t.text("action." + name + ".verb");
         return switch(result.status())
         {
-            case DONE -> Replies.success("Successfully " + pastTense + " " + user + duration);
-            case FAILED -> Replies.error("Failed to " + name + " " + user);
-            case MODERATOR_CANNOT_INTERACT -> Replies.error("You do not have permission to " + name + " " + user);
-            case BOT_CANNOT_INTERACT -> Replies.error("I am unable to " + name + " " + user);
-            case TARGET_IS_MODERATOR -> Replies.error("I won't " + name + " " + user + " because they have the Moderator Role");
-            case NOT_IN_GUILD -> Replies.warning("The user " + user + " is not in this server.");
-            case ALREADY_MUTED -> Replies.error(user + " is already muted!");
-            case NOT_MUTED -> Replies.error(user + " is not muted!");
+            case DONE -> Replies.success(t.text("moderation.done", t.text("action." + name + ".past"), user, duration));
+            case FAILED -> Replies.error(t.text("moderation.failed", verb, user));
+            case MODERATOR_CANNOT_INTERACT -> Replies.error(t.text("moderation.youCannot", verb, user));
+            case BOT_CANNOT_INTERACT -> Replies.error(t.text("moderation.botCannot", verb, user));
+            case TARGET_IS_MODERATOR -> Replies.error(t.text("moderation.targetIsModerator", verb, user));
+            case NOT_IN_GUILD -> Replies.warning(t.text("moderation.notInGuild", user));
+            case ALREADY_MUTED -> Replies.error(t.text("moderation.alreadyMuted", user));
+            case NOT_MUTED -> Replies.error(t.text("moderation.notMuted", user));
         };
     }
 }

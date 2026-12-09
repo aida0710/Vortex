@@ -15,10 +15,10 @@
  */
 package com.jagrosh.vortex.commands.settings;
 
-import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.config.InvalidSettingException;
 import java.time.ZoneId;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -48,14 +48,15 @@ public class TimezoneCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         try
         {
             ZoneId zone = vortex.getGuildConfigService().setTimezone(event.getGuild(), event.getOption(ZONE_OPTION, OptionMapping::getAsString));
-            event.reply(Replies.success(zone == null ? "The log timezone has been reset." : "The log timezone has been set to `"+zone.getId()+"`")).queue();
+            event.reply(Replies.success(zone == null ? t.text("timezone.reset") : t.text("timezone.set", zone.getId()))).queue();
         }
         catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error(invalid.getMessage()+" See <"+Constants.Wiki.LOG_TIMEZONE+"> for a full list.")).setEphemeral(true).queue();
+            event.reply(Replies.error(invalid.describe(t))).setEphemeral(true).queue();
         }
     }
 }

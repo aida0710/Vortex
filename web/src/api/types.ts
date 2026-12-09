@@ -15,6 +15,8 @@ export type GeneralConfig = {
   moderatorRoleId: string | null;
   mutedRoleId: string | null;
   timezone: string;
+  /** Botがこのサーバーで返す文の言語（設定画面の表示の言語とは別） */
+  botLanguage: string;
   /** ログの種類から出力先のチャンネルIDへの対応。出していない種類は入らない */
   logChannels: Partial<Record<LogType, string>>;
 };

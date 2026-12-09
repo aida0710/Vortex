@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.automod;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -53,10 +54,11 @@ public class InviteWhitelistCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         if(event.getSubcommandName().equals("list"))
         {
             List<Long> whitelist = vortex.getDatabase().inviteWhitelist.readWhitelist(event.getGuild());
-            event.reply(Replies.success("Whitelisted Guild IDs:\n" + (whitelist.isEmpty() ? "None" 
+            event.reply(Replies.success(t.text("whitelist.list", whitelist.isEmpty() ? t.text("whitelist.none") 
                     : "`" + whitelist.stream().map(String::valueOf).collect(Collectors.joining("`, `")) + "`"))).queue();
             return;
         }
@@ -67,14 +69,14 @@ public class InviteWhitelistCommand extends AdminCommand
         }
         catch(NumberFormatException notAnId)
         {
-            event.reply(Replies.warning("Invalid Guild-ID provided!")).setEphemeral(true).queue();
+            event.reply(Replies.warning(t.text("whitelist.invalidId"))).setEphemeral(true).queue();
             return;
         }
         if(event.getSubcommandName().equals("add"))
             event.reply(vortex.getDatabase().inviteWhitelist.addToWhitelist(event.getGuild(), serverId) 
-                    ? Replies.success("Whitelist has been modified") : Replies.warning("Given Guild was already whitelisted")).queue();
+                    ? Replies.success(t.text("whitelist.modified")) : Replies.warning(t.text("whitelist.alreadyListed"))).queue();
         else
             event.reply(vortex.getDatabase().inviteWhitelist.removeFromWhitelist(event.getGuild(), serverId) 
-                    ? Replies.success("Whitelist has been modified") : Replies.warning("Given Guild was not whitelisted")).queue();
+                    ? Replies.success(t.text("whitelist.modified")) : Replies.warning(t.text("whitelist.notListed"))).queue();
     }
 }

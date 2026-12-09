@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.settings;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -55,20 +56,17 @@ public class RoleSettingCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         Role role = event.getOption(ROLE_OPTION, OptionMapping::getAsRole);
         if(mutedRole)
         {
             vortex.getDatabase().settings.setMutedRole(event.getGuild(), role);
-            event.reply(Replies.success(role == null 
-                    ? "No Muted role is set. Timeouts will be used unless a role named `Muted` exists." 
-                    : "`"+role.getName()+"` will now be applied when a user is Muted")).queue();
+            event.reply(Replies.success(role == null ? t.text("muterole.cleared") : t.text("muterole.set", role.getName()))).queue();
         }
         else
         {
             vortex.getDatabase().settings.setModeratorRole(event.getGuild(), role);
-            event.reply(Replies.success(role == null 
-                    ? "Moderation commands can now only be used by members that can perform the actions manually." 
-                    : "Users with the `"+role.getName()+"` role can now use all Moderation commands.")).queue();
+            event.reply(Replies.success(role == null ? t.text("modrole.cleared") : t.text("modrole.set", role.getName()))).queue();
         }
     }
 }

@@ -15,11 +15,13 @@
  */
 package com.jagrosh.vortex.database.managers;
 
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.*;
 import com.jagrosh.vortex.Constants;
+import com.jagrosh.vortex.i18n.Language;
 import com.jagrosh.vortex.utils.FixedCache;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -40,7 +42,7 @@ import org.json.JSONObject;
  */
 public class GuildSettingsDataManager extends DataManager
 {
-    private static final String SETTINGS_TITLE = "\uD83D\uDCCA Server Settings"; // 📊
+    private static final String SETTINGS_EMOJI = "\uD83D\uDCCA"; // 📊
     private static final ZoneId DEFAULT_TIMEZONE = ZoneId.of("GMT-4");
     
     public final static SQLColumn<Long> GUILD_ID = new LongColumn("GUILD_ID",false,0L,true);
@@ -54,6 +56,8 @@ public class GuildSettingsDataManager extends DataManager
     public final static SQLColumn<Long> AVATARLOG_ID = new LongColumn("AVATARLOG_ID",false,0L);
     
     public final static SQLColumn<String> TIMEZONE = new StringColumn("TIMEZONE",true,null,32);
+    // Botが返す文の言語（Language.code）。nullならBotの既定の言語
+    public final static SQLColumn<String> LANGUAGE = new StringColumn("LANGUAGE",true,null,8);
 
     public final static SQLColumn<Integer> RAIDMODE = new IntegerColumn("RAIDMODE",false,-2); 
     // -2 = Raid Mode not activated
@@ -81,24 +85,27 @@ public class GuildSettingsDataManager extends DataManager
         return settings;
     }
     
-    public Field getSettingsDisplay(Guild guild)
+    public Field getSettingsDisplay(Guild guild, Localizer t)
     {
         GuildSettings settings = getSettings(guild);
-        TextChannel modlog = settings.getModLogChannel(guild);
-        TextChannel serverlog = settings.getServerLogChannel(guild);
-        TextChannel messagelog = settings.getMessageLogChannel(guild);
-        TextChannel voicelog = settings.getVoiceLogChannel(guild);
-        TextChannel avylog = settings.getAvatarLogChannel(guild);
-        Role modrole = settings.getModeratorRole(guild);
-        Role muterole = settings.getMutedRole(guild);
-        return new Field(SETTINGS_TITLE, "Mod Role: "+(modrole==null ? "None" : modrole.getAsMention())
-                + "\nMuted Role: "+(muterole==null ? "None" : muterole.getAsMention())
-                + "\nMod Log: "+(modlog==null ? "None" : modlog.getAsMention())
-                + "\nMessage Log: "+(messagelog==null ? "None" : messagelog.getAsMention())
-                + "\nVoice Log: "+(voicelog==null ? "None" : voicelog.getAsMention())
-                + "\nAvatar Log: "+(avylog==null ? "None" : avylog.getAsMention())
-                + "\nServer Log: "+(serverlog==null ? "None" : serverlog.getAsMention())
-                + "\nTimezone: **"+settings.timezone+"**\n\u200B", true);
+        String none = t.text("display.none");
+        Role modRole = settings.getModeratorRole(guild);
+        Role mutedRole = settings.getMutedRole(guild);
+        return new Field(SETTINGS_EMOJI + " " + t.text("display.server.title"), 
+                t.text("display.server.modRole", modRole==null ? none : modRole.getAsMention())
+                + "\n" + t.text("display.server.mutedRole", mutedRole==null ? none : mutedRole.getAsMention())
+                + "\n" + t.text("display.server.modLog", mentionOrNone(settings.getModLogChannel(guild), none))
+                + "\n" + t.text("display.server.messageLog", mentionOrNone(settings.getMessageLogChannel(guild), none))
+                + "\n" + t.text("display.server.voiceLog", mentionOrNone(settings.getVoiceLogChannel(guild), none))
+                + "\n" + t.text("display.server.avatarLog", mentionOrNone(settings.getAvatarLogChannel(guild), none))
+                + "\n" + t.text("display.server.serverLog", mentionOrNone(settings.getServerLogChannel(guild), none))
+                + "\n" + t.text("display.server.timezone", settings.timezone)
+                + "\n" + t.text("display.server.language", t.language().displayName) + "\n\u200B", true);
+    }
+    
+    private static String mentionOrNone(TextChannel channel, String none)
+    {
+        return channel==null ? none : channel.getAsMention();
     }
     
     public JSONObject getSettingsJson(Guild guild)
@@ -278,6 +285,29 @@ public class GuildSettingsDataManager extends DataManager
     }
     
     /**
+     * @param language Botが返す文の言語。nullならBotの既定の言語に戻す
+     */
+    public void setLanguage(Guild guild, Language language)
+    {
+        invalidateCache(guild);
+        readWrite(select(GUILD_ID.is(guild.getIdLong()), GUILD_ID, LANGUAGE), rs -> 
+        {
+            if(rs.next())
+            {
+                LANGUAGE.updateValue(rs, language==null ? null : language.code);
+                rs.updateRow();
+            }
+            else
+            {
+                rs.moveToInsertRow();
+                GUILD_ID.updateValue(rs, guild.getIdLong());
+                LANGUAGE.updateValue(rs, language==null ? null : language.code);
+                rs.insertRow();
+            }
+        });
+    }
+    
+    /**
      * @param zone ログの時刻に使うタイムゾーン。nullなら既定のタイムゾーンに戻す
      */
     public void setTimezone(Guild guild, ZoneId zone)
@@ -357,6 +387,7 @@ public class GuildSettingsDataManager extends DataManager
     {
         private final long modRole, muteRole, modlog, serverlog, messagelog, voicelog, avatarlog;
         private final ZoneId timezone;
+        private final Language language;
         private final int raidMode;
         
         private GuildSettings()
@@ -369,6 +400,7 @@ public class GuildSettingsDataManager extends DataManager
             this.voicelog = 0;
             this.avatarlog = 0;
             this.timezone = DEFAULT_TIMEZONE;
+            this.language = null;
             this.raidMode = -2;
         }
         
@@ -394,6 +426,7 @@ public class GuildSettingsDataManager extends DataManager
                 zid = DEFAULT_TIMEZONE;
             }
             this.timezone = zid;
+            this.language = Language.ofCode(LANGUAGE.getValue(rs));
             this.raidMode = RAIDMODE.getValue(rs);
         }
         
@@ -444,6 +477,14 @@ public class GuildSettingsDataManager extends DataManager
         public TextChannel getAvatarLogChannel(Guild guild)
         {
             return guild.getTextChannelById(avatarlog);
+        }
+        
+        /**
+         * @return このサーバーで選ばれた言語。選ばれていなければnull（Botの既定の言語を使う）
+         */
+        public Language getLanguage()
+        {
+            return language;
         }
         
         public ZoneId getTimezone()

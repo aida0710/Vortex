@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.automod;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import java.util.List;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.Permission;
@@ -64,9 +65,10 @@ public class IgnoreCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         if(event.getSubcommandName().equals("list"))
         {
-            event.replyEmbeds(ignoreList(event.getGuild())).queue();
+            event.replyEmbeds(ignoreList(t, event.getGuild())).queue();
             return;
         }
         boolean adding = event.getSubcommandName().equals("add");
@@ -74,50 +76,47 @@ public class IgnoreCommand extends AdminCommand
         GuildChannel channel = event.getOption(CHANNEL_OPTION, OptionMapping::getAsChannel);
         if(role == null && channel == null)
         {
-            event.reply(Replies.error("Please include a role or a channel.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("ignore.required"))).setEphemeral(true).queue();
             return;
         }
         StringBuilder message = new StringBuilder();
         if(role != null)
-            message.append(adding ? ignore(role) : unignore(role));
+            message.append(adding ? ignore(t, role) : unignore(t, role));
         if(channel != null)
-            message.append(message.length() == 0 ? "" : "\n").append(adding ? ignore(channel) : unignore(channel));
+            message.append(message.length() == 0 ? "" : "\n").append(adding ? ignore(t, channel) : unignore(t, channel));
         event.reply(message.toString()).queue();
     }
     
-    private String ignore(Role role)
+    private String ignore(Localizer t, Role role)
     {
         vortex.getDatabase().ignores.ignore(role);
-        return Replies.success("Automod is now ignoring role `"+role.getName()+"`");
+        return Replies.success(t.text("ignore.roleAdded", role.getName()));
     }
     
-    private String ignore(GuildChannel channel)
+    private String ignore(Localizer t, GuildChannel channel)
     {
         vortex.getDatabase().ignores.ignore(channel);
-        return Replies.success("Automod is now ignoring channel "+channel.getAsMention());
+        return Replies.success(t.text("ignore.channelAdded", channel.getAsMention()));
     }
     
-    private String unignore(Role role)
+    private String unignore(Localizer t, Role role)
     {
         if(vortex.getDatabase().ignores.unignore(role))
-            return Replies.success("Automod is no longer ignoring role `"+role.getName()+"`");
-        return Replies.error("Automod was not ignoring role `"+role.getName()+"`")
-                + "\n" + Replies.warning("If this role is still listed in `/ignore list`:"
-                + "\n`[can't interact]` - the role is above my highest role; try moving my role higher"
-                + "\n`[elevated perms]` - the role has one of the following permissions: Kick Members, Ban Members, Manage Server, Manage Messages, Administrator");
+            return Replies.success(t.text("ignore.roleRemoved", role.getName()));
+        return Replies.error(t.text("ignore.roleNotIgnored", role.getName())) + "\n" + Replies.warning(t.text("ignore.roleStillListed"));
     }
     
-    private String unignore(GuildChannel channel)
+    private String unignore(Localizer t, GuildChannel channel)
     {
         return vortex.getDatabase().ignores.unignore(channel) 
-                ? Replies.success("Automod is no longer ignoring channel "+channel.getAsMention())
-                : Replies.error("Automod was not already ignoring "+channel.getAsMention()+"!");
+                ? Replies.success(t.text("ignore.channelRemoved", channel.getAsMention()))
+                : Replies.error(t.text("ignore.channelNotIgnored", channel.getAsMention()));
     }
     
     /**
      * 設定で無視しているものに加えて、設定に関係なく対象外になるロール（Botより上、強い権限を持つ）も並べる。
      */
-    private MessageEmbed ignoreList(Guild guild)
+    private MessageEmbed ignoreList(Localizer t, Guild guild)
     {
         List<Role> ignoredRoles = vortex.getDatabase().ignores.getIgnoredRoles(guild);
         StringBuilder list = new StringBuilder();
@@ -133,6 +132,6 @@ public class IgnoreCommand extends AdminCommand
         vortex.getDatabase().ignores.getIgnoredChannels(guild).forEach(channel -> list.append("\n").append(channel.getAsMention()));
         String description = list.length() > MessageEmbed.DESCRIPTION_MAX_LENGTH 
                 ? list.substring(0, MessageEmbed.DESCRIPTION_MAX_LENGTH - 3) + "..." : list.toString();
-        return new EmbedBuilder().setColor(guild.getSelfMember().getColor()).setTitle("Automod Ignores").setDescription(description).build();
+        return new EmbedBuilder().setColor(guild.getSelfMember().getColor()).setTitle(t.text("ignore.listTitle")).setDescription(description).build();
     }
 }

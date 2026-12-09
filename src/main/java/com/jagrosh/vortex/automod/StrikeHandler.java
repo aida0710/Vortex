@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.database.managers.PunishmentManager;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.database.managers.PunishmentManager.Punishment;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
@@ -41,11 +42,6 @@ import net.dv8tion.jda.api.entities.User;
  */
 public class StrikeHandler
 {
-    private final static String STRIKE_FORMAT = Constants.WARNING+" You have received `%d` strikes in **%s** for: `%s`";
-    private final static String PARDON_FORMAT = Constants.SUCCESS+" You have been pardoned `%d` strikes in **%s** for: `%s`";
-    private final static String PUNISH_FORMAT = "\n%s You have been **%s** from **%s**";
-    private final static String PUNISH_FORMAT_TIME = "\n%s You have been **%s** for %s from **%s**";
-    
     // 処罰を設定できるストライク数の上限を十分に超えたら、それ以上数えても何も起きないので打ち切る
     private final static int STRIKES_IGNORED_ABOVE = PunishmentManager.MAX_STRIKES + 10;
     // BANと同時に消す、対象の直近のメッセージの日数（Discordの上限）
@@ -73,7 +69,7 @@ public class StrikeHandler
         }
         else
         {
-            String dmmsg = String.format(PARDON_FORMAT, number, moderator.getGuild().getName(), reason);
+            String dmmsg = Constants.SUCCESS + " " + vortex.localizer(moderator.getGuild()).text("dm.pardon", number, moderator.getGuild().getName(), reason);
             vortex.getModLogger().postPardonCase(moderator, nowo, number, counts[0], counts[1], user, reason);
             OtherUtil.safeDM(user, dmmsg, moderator.getGuild().getMemberById(targetId)!=null, ()->{});
         }
@@ -87,7 +83,7 @@ public class StrikeHandler
         if(counts[0]>STRIKES_IGNORED_ABOVE && counts[1]>STRIKES_IGNORED_ABOVE)
             return;
         List<Punishment> punishments = vortex.getDatabase().actions.getPunishments(moderator.getGuild(), counts[0], counts[1]);
-        String dmmsg = String.format(STRIKE_FORMAT, number, moderator.getGuild().getName(), reason);
+        String dmmsg = Constants.WARNING + " " + vortex.localizer(moderator.getGuild()).text("dm.strike", number, moderator.getGuild().getName(), reason);
         if(punishments.isEmpty())
         {
             vortex.getModLogger().postStrikeCase(moderator, nowo, number, counts[0], counts[1], target, reason);
@@ -200,7 +196,7 @@ public class StrikeHandler
         if(mem.getRoles().contains(muted))
         {
             vortex.getModLogger().postPseudoCase(moderator, nowo, permanent ? Action.MUTE : Action.TEMPMUTE, target, 
-                    permanent ? 0 : muteDuration, "["+counts[1]+" strikes] "+reason);
+                    permanent ? 0 : muteDuration, vortex.localizer(guild).text("modlog.strikesReason", counts[1], reason));
         }
         else
         {
@@ -215,14 +211,20 @@ public class StrikeHandler
         OtherUtil.safeDM(target, dmmsg, isMember, ()->{});
     }
     
-    private static String punish(Action action, Guild guild)
+    /**
+     * @return 処罰された人へのDMに足す、処罰の内容の行
+     */
+    private String punish(Action action, Guild guild)
     {
-        return String.format(PUNISH_FORMAT, action.getEmoji(), action.getVerb(), guild.getName());
+        Localizer t = vortex.localizer(guild);
+        return "\n" + action.getEmoji() + " " + t.text("dm.punished", t.text("logverb." + action.name()), guild.getName());
     }
     
-    private static String punishTime(Action action, Guild guild, int minutes)
+    private String punishTime(Action action, Guild guild, int minutes)
     {
-        return String.format(PUNISH_FORMAT_TIME, action.getEmoji(), action.getVerb(), FormatUtil.secondsToTime(minutes*60), guild.getName());
+        Localizer t = vortex.localizer(guild);
+        return "\n" + action.getEmoji() + " " + t.text("dm.punishedTimed", t.text("logverb." + action.name()), guild.getName(), 
+                FormatUtil.secondsToTime(minutes*60L, t));
     }
     
     private static Instant muteTime(Instant now, int minutes)

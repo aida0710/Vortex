@@ -15,6 +15,9 @@
  */
 package com.jagrosh.vortex.database.managers;
 
+import java.util.List;
+import java.util.ArrayList;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
@@ -37,7 +40,7 @@ public class AutomodManager extends DataManager
     public final static int MAX_STRIKES = 100;
     public final static int MENTION_MINIMUM = 4;
     public final static int ROLE_MENTION_MINIMUM = 2;
-    private static final String SETTINGS_TITLE = "\uD83D\uDEE1 Automod Settings"; // 🛡
+    private static final String SETTINGS_EMOJI = "\uD83D\uDEE1"; // 🛡
     
     public final static SQLColumn<Long> GUILD_ID = new LongColumn("GUILD_ID",false,0L,true);
     
@@ -82,37 +85,34 @@ public class AutomodManager extends DataManager
         return settings;
     }
     
-    public Field getSettingsDisplay(Guild guild)
+    public Field getSettingsDisplay(Guild guild, Localizer t)
     {
         AutomodSettings settings = getSettings(guild);
-        return new Field(SETTINGS_TITLE, 
-                  "__Anti-Advertisement__\n" + (settings.inviteStrikes==0 && settings.refStrikes==0
-                    ? "Disabled\n\n"
-                    : "Invite Links: `" + settings.inviteStrikes + " " + Action.STRIKE.getEmoji() + "`\n" +
-                      "Referral Links: `" + settings.refStrikes + " " + Action.STRIKE.getEmoji() + "`\n" +
-                      "Resolve Links: `" + (settings.resolveUrls ? "ON" : "OFF") + "`\n\n")
-                + "__Anti-Duplicate__\n" + (settings.useAntiDuplicate() 
-                    ? "Strike Threshold: `" + settings.dupeStrikeThresh + "`\n" +
-                     "Delete Threshold: `" + settings.dupeDeleteThresh + "`\n" +
-                      "Strikes: `" + settings.dupeStrikes + " " + Action.STRIKE.getEmoji() + "`\n\n" 
-                    : "Disabled\n\n")
-                + "__Maximum Mentions__\n" + (settings.maxMentions==0 && settings.maxRoleMentions==0 
-                    ? "Disabled\n\n" 
-                    : "User Mentions: " + (settings.maxMentions==0 ? "None\n" : "`" + settings.maxMentions + "`\n") +
-                      "Role Mentions: " + (settings.maxRoleMentions==0 ? "None\n\n" : "`" + settings.maxRoleMentions + "`\n\n"))
-                + "__Misc Msg Settings__\n" + (settings.maxLines==0 && settings.copypastaStrikes==0 && settings.everyoneStrikes==0
-                    ? "Disabled\n\n"
-                    : "Max Lines / Msg: "+(settings.maxLines==0 ? "Disabled\n" : "`"+settings.maxLines+"`\n") + 
-                      "Copypasta: `" + settings.copypastaStrikes + " " + Action.STRIKE.getEmoji() + "`\n" +
-                      "@\u0435very1 Attempt: `" + settings.everyoneStrikes + " " + Action.STRIKE.getEmoji() + "`\n\n") // cyrillic e
-                + "__Miscellaneous__\n"
-                    + "Auto AntiRaid: " + (settings.useAutoRaidMode() 
-                        ? "`" + settings.raidmodeNumber + "` joins/`" + settings.raidmodeTime + "`s\n" 
-                        : "Disabled\n")
-                    + "Auto Dehoist: " + (settings.dehoistChar==(char)0 
-                        ? "Disabled" 
-                        : "`"+settings.dehoistChar+"` and above")
-                /*+ "\u200B"*/, true);
+        String strike = Action.STRIKE.getEmoji();
+        String disabled = t.text("display.disabled");
+        String none = t.text("display.none");
+        List<String> sections = new ArrayList<>();
+        sections.add(t.text("display.automod.advertisement") + "\n" + (settings.inviteStrikes==0 && settings.refStrikes==0 ? disabled
+                : t.text("display.automod.inviteLinks", settings.inviteStrikes, strike) + "\n"
+                + t.text("display.automod.referralLinks", settings.refStrikes, strike) + "\n"
+                + t.text("display.automod.resolveLinks", t.text(settings.resolveUrls ? "automod.on" : "automod.off"))));
+        sections.add(t.text("display.automod.duplicates") + "\n" + (!settings.useAntiDuplicate() ? disabled
+                : t.text("display.automod.strikeThreshold", settings.dupeStrikeThresh) + "\n"
+                + t.text("display.automod.deleteThreshold", settings.dupeDeleteThresh) + "\n"
+                + t.text("display.automod.strikes", settings.dupeStrikes, strike)));
+        sections.add(t.text("display.automod.mentions") + "\n" + (settings.maxMentions==0 && settings.maxRoleMentions==0 ? disabled
+                : t.text("display.automod.userMentions", settings.maxMentions==0 ? none : "`" + settings.maxMentions + "`") + "\n"
+                + t.text("display.automod.roleMentions", settings.maxRoleMentions==0 ? none : "`" + settings.maxRoleMentions + "`")));
+        sections.add(t.text("display.automod.misc") + "\n" + (settings.maxLines==0 && settings.copypastaStrikes==0 && settings.everyoneStrikes==0 ? disabled
+                : t.text("display.automod.maxLines", settings.maxLines==0 ? disabled : "`" + settings.maxLines + "`") + "\n"
+                + t.text("display.automod.copypasta", settings.copypastaStrikes, strike) + "\n"
+                + t.text("display.automod.everyone", settings.everyoneStrikes, strike)));
+        sections.add(t.text("display.automod.miscellaneous") + "\n"
+                + t.text("display.automod.autoRaid", settings.useAutoRaidMode() 
+                        ? t.text("display.automod.autoRaidValue", settings.raidmodeNumber, settings.raidmodeTime) : disabled) + "\n"
+                + t.text("display.automod.dehoist", settings.dehoistChar==(char)0 
+                        ? disabled : t.text("display.automod.dehoistValue", settings.dehoistChar)));
+        return new Field(SETTINGS_EMOJI + " " + t.text("display.automod.title"), String.join("\n\n", sections), true);
     }
     
     public JSONObject getSettingsJson(Guild guild)

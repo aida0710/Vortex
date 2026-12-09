@@ -5,7 +5,7 @@ import { Card } from '../../ui/Card';
 import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
 import { SettingRow } from '../../ui/SettingRow';
-import { useI18n } from '../../i18n/I18nContext';
+import { LANGUAGES, useI18n } from '../../i18n/I18nContext';
 
 export function RolesPage() {
   const { config } = useGuildConfig();
@@ -51,6 +51,19 @@ export function RolesPage() {
             value={draft.value.timezone}
             onChange={(event) => draft.setValue({ ...draft.value, timezone: event.target.value })}
           />
+        </SettingRow>
+        <SettingRow label={t.roles.botLanguage} hint={t.roles.botLanguageHint}>
+          <select
+            aria-label={t.roles.botLanguage}
+            value={draft.value.botLanguage}
+            onChange={(event) => draft.setValue({ ...draft.value, botLanguage: event.target.value })}
+          >
+            {Object.entries(LANGUAGES).map(([code, catalog]) => (
+              <option key={code} value={code}>
+                {catalog.languageName}
+              </option>
+            ))}
+          </select>
         </SettingRow>
       </Card>
       <SaveBar draft={draft} />

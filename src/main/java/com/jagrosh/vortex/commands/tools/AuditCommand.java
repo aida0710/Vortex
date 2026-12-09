@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.tools;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -61,6 +62,7 @@ public class AuditCommand extends ModeratorCommand
     {
         if(!ensureBotPermissions(event, Permission.VIEW_AUDIT_LOGS))
             return;
+        Localizer t = text(event);
         AuditLogPaginationAction action = event.getGuild().retrieveAuditLogs().cache(false).limit(ENTRIES_SHOWN);
         User user = event.getOption(USER_OPTION, OptionMapping::getAsUser);
         if(user != null)
@@ -71,7 +73,7 @@ public class AuditCommand extends ModeratorCommand
             ActionType type = actionTypeOf(actionName);
             if(type == null)
             {
-                event.reply(Replies.error("`"+actionName+"` is not a valid action. Examples: `BAN`, `KICK`, `MEMBER_ROLE_UPDATE`, `MESSAGE_DELETE`, `CHANNEL_CREATE`."))
+                event.reply(Replies.error(t.text("audit.invalidAction", actionName)))
                         .setEphemeral(true).queue();
                 return;
             }
@@ -82,13 +84,13 @@ public class AuditCommand extends ModeratorCommand
         {
             if(entries.isEmpty())
             {
-                event.getHook().sendMessage(Replies.warning("No audit log entries found matching your criteria")).queue();
+                event.getHook().sendMessage(Replies.warning(t.text("audit.none"))).queue();
                 return;
             }
             EmbedBuilder embed = new EmbedBuilder().setColor(event.getGuild().getSelfMember().getColor());
-            entries.forEach(entry -> embed.addField(titleCase(entry.getType().name()), describe(entry), true));
-            event.getHook().sendMessage(Replies.success("Recent Audit Logs in **"+event.getGuild().getName()+"**:")).setEmbeds(embed.build()).queue();
-        }, failure -> event.getHook().sendMessage(Replies.warning("Failed to retrieve audit logs")).queue());
+            entries.forEach(entry -> embed.addField(titleCase(entry.getType().name()), describe(t, entry), true));
+            event.getHook().sendMessage(Replies.success(t.text("audit.title", event.getGuild().getName()))).setEmbeds(embed.build()).queue();
+        }, failure -> event.getHook().sendMessage(Replies.warning(t.text("audit.failed"))).queue());
     }
     
     private static ActionType actionTypeOf(String name)
@@ -99,10 +101,10 @@ public class AuditCommand extends ModeratorCommand
                 .findFirst().orElse(null);
     }
     
-    private static String describe(AuditLogEntry entry)
+    private static String describe(Localizer t, AuditLogEntry entry)
     {
         StringBuilder sb = new StringBuilder();
-        sb.append(LINESTART).append("User: ").append(entry.getUser() == null ? "Unknown" : FormatUtil.formatFullUser(entry.getUser()));
+        sb.append(LINESTART).append(t.text("audit.user", entry.getUser() == null ? t.text("audit.unknownUser") : FormatUtil.formatFullUser(entry.getUser())));
         sb.append("\n").append(LINESTART).append(titleCase(entry.getTargetType().name())).append(" ID: ").append(entry.getTargetId());
         entry.getChanges().forEach((key, change) -> sb.append("\n").append(LINESTART).append(titleCase(key)).append(": ")
                 .append(change.getOldValue() == null ? "" : "**"+change.getOldValue()+"**")
@@ -110,8 +112,8 @@ public class AuditCommand extends ModeratorCommand
                 .append(change.getNewValue() == null ? "" : "**"+change.getNewValue()+"**"));
         entry.getOptions().forEach((key, value) -> sb.append("\n").append(LINESTART).append(titleCase(key)).append(": **").append(value).append("**"));
         if(entry.getReason() != null)
-            sb.append("\n").append(LINESTART).append("Reason: ").append(entry.getReason());
-        sb.append("\n").append(LINESTART).append("Time: **").append(entry.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)).append("**\n​");
+            sb.append("\n").append(LINESTART).append(t.text("audit.reason", entry.getReason()));
+        sb.append("\n").append(LINESTART).append(t.text("audit.time", entry.getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME))).append("\n​");
         return sb.length() > MessageEmbed.VALUE_MAX_LENGTH ? sb.substring(0, MessageEmbed.VALUE_MAX_LENGTH - 4) + " ..." : sb.toString();
     }
     

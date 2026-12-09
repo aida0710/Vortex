@@ -15,36 +15,33 @@
  */
 package com.jagrosh.vortex.config;
 
+import com.jagrosh.vortex.i18n.Localizer;
+
 /**
- * 設定の値が受け付けられないとき。メッセージは利用者にそのまま見せる英語の文。
- * Webの設定画面は、理由の種類（code）から自分の言語の文を出す。
+ * 設定の値が受け付けられないとき。理由は文言の一覧（messages_*.properties の settingError.*）のキーで持ち、
+ * 見せる相手の言語で文にする（スラッシュコマンドならサーバーの言語、Webの設定画面なら画面の言語）。
  */
 public class InvalidSettingException extends RuntimeException
 {
-    private final String code;
+    private final String key;
+    private final Object[] args;
     
     /**
-     * スラッシュコマンドの中だけで起きる理由に使う（Webの設定画面には届かない）。
+     * @param key  理由の文のキー（settingError. の後ろの部分）
+     * @param args 文に差し込む値
      */
-    public InvalidSettingException(String message)
+    public InvalidSettingException(String key, Object... args)
     {
-        this(null, message);
+        super(key);
+        this.key = key;
+        this.args = args;
     }
     
     /**
-     * @param code 理由の種類。Webの設定画面の文言の一覧（web/src/i18n の errors）のキーと対応する
+     * @return 理由を、渡された言語の文にしたもの
      */
-    public InvalidSettingException(String code, String message)
+    public String describe(Localizer t)
     {
-        super(message);
-        this.code = code;
-    }
-    
-    /**
-     * @return 理由の種類。付けていなければnull
-     */
-    public String getCode()
-    {
-        return code;
+        return t.text("settingError." + key, args);
     }
 }

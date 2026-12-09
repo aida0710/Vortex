@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.database.managers;
 
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
@@ -37,7 +38,7 @@ import org.json.JSONObject;
 public class FilterManager extends DataManager
 {
     public final static int MAX_FILTERS = 15;
-    private final static String SETTINGS_TITLE = "\uD83D\uDEAF Filters"; // 🚯
+    private final static String SETTINGS_EMOJI = "\uD83D\uDEAF"; // 🚯
     
     public final static SQLColumn<Long> GUILD_ID = new LongColumn("GUILD_ID",false,0L);
     public final static SQLColumn<String> SHORTNAME = new StringColumn("SHORTNAME",false,"",Filter.MAX_NAME_LENGTH);
@@ -83,7 +84,7 @@ public class FilterManager extends DataManager
         return filters;
     }
     
-    public Field getFiltersDisplay(Guild guild)
+    public Field getFiltersDisplay(Guild guild, Localizer t)
     {
         List<Filter> filters = getFilters(guild);
         if(filters.isEmpty())
@@ -91,7 +92,7 @@ public class FilterManager extends DataManager
         StringBuilder sb = new StringBuilder();
         filters.forEach(f -> sb.append("\n**").append(f.name).append("** (`").append(f.strikes).append(" ")
                 .append(Action.STRIKE.getEmoji()).append("`): ").append(f.printContentEscaped()));
-        return new Field(SETTINGS_TITLE, sb.toString().trim(), true);
+        return new Field(SETTINGS_EMOJI + " " + t.text("display.filters.title"), sb.toString().trim(), true);
     }
     
     public JSONObject getFiltersJson(Guild guild)

@@ -1,3 +1,4 @@
+import { setPageLanguage } from '../api/client';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { en } from './en';
 import { ja, type Catalog } from './ja';
@@ -30,6 +31,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  // 子の画面が最初のリクエストを送る前に知らせておく（effect は子より後に動くので、描画のときに設定する）
+  setPageLanguage(language);
 
   const setLanguage = (next: Language) => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);

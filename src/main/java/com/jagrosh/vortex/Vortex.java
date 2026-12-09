@@ -26,6 +26,9 @@ import com.jagrosh.vortex.config.GuildConfigService;
 import com.jagrosh.vortex.commands.moderation.*;
 import com.jagrosh.vortex.commands.settings.*;
 import com.jagrosh.vortex.database.Database;
+import com.jagrosh.vortex.i18n.Language;
+import com.jagrosh.vortex.i18n.Localizer;
+import com.jagrosh.vortex.i18n.Messages;
 import com.jagrosh.vortex.logging.BasicLogger;
 import com.jagrosh.vortex.logging.MessageCache;
 import com.jagrosh.vortex.logging.ModLogger;
@@ -42,6 +45,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.entities.Activity;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.sharding.DefaultShardManagerBuilder;
 import net.dv8tion.jda.api.sharding.ShardManager;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
@@ -71,6 +75,8 @@ public class Vortex
     private final StrikeHandler strikehandler;
     private final ModerationService moderation;
     private final GuildConfigService guildConfig;
+    private final Messages messageCatalog = new Messages();
+    private final Language defaultLanguage;
     private final Config config;
     
     public Vortex() throws Exception
@@ -79,6 +85,9 @@ public class Vortex
         if(System.getProperty("config.file") == null && new File(CONFIG_FILE).exists())
             System.setProperty("config.file", CONFIG_FILE);
         config = ConfigFactory.load();
+        defaultLanguage = Language.ofCode(config.getString("default-language"));
+        if(defaultLanguage == null)
+            throw new IllegalArgumentException("default-language must be one of: en, ja");
         threadpool = Executors.newScheduledThreadPool(THREADPOOL_SIZE, r -> new Thread(r, "vortex"));
         database = new Database(config.getString("database.host"), 
                                        config.getString("database.username"), 
@@ -97,7 +106,7 @@ public class Vortex
                         CacheFlag.CLIENT_STATUS, CacheFlag.ONLINE_STATUS, CacheFlag.SCHEDULED_EVENTS)
                 .setBulkDeleteSplittingEnabled(false)
                 .setRequestTimeoutRetry(true)
-                .addEventListeners(new Listener(this), new CommandRegistry(commands()))
+                .addEventListeners(new Listener(this), new CommandRegistry(this, commands(this)))
                 .setStatus(OnlineStatus.DO_NOT_DISTURB)
                 .setActivity(Activity.playing("loading..."))
                 .build();
@@ -113,34 +122,38 @@ public class Vortex
     }
     
     
-    private List<SlashCommand> commands()
+    /**
+     * @return Botが持つ全部のスラッシュコマンド
+     */
+    public static List<SlashCommand> commands(Vortex vortex)
     {
         List<SlashCommand> commands = new ArrayList<>();
-        commands.addAll(UserActionCommand.all(this));
-        commands.add(new StrikeCommand(this, false));
-        commands.add(new StrikeCommand(this, true));
-        commands.add(new CheckCommand(this));
-        commands.add(new ReasonCommand(this));
-        commands.add(new RaidModeCommand(this));
-        commands.add(new SlowmodeCommand(this));
-        commands.add(new VoiceKickCommand(this));
-        commands.add(new VoiceMoveCommand(this));
-        commands.add(new SettingsCommand(this));
-        commands.add(new LogChannelCommand(this));
-        commands.add(new TimezoneCommand(this));
-        commands.add(new RoleSettingCommand(this, false));
-        commands.add(new RoleSettingCommand(this, true));
-        commands.add(new PunishmentCommand(this));
-        commands.add(new AutomodCommand(this));
-        commands.add(new FilterCommand(this));
-        commands.add(new IgnoreCommand(this));
-        commands.add(new InviteWhitelistCommand(this));
-        commands.add(new CleanCommand(this));
-        commands.add(new SetupCommand(this));
-        commands.add(new AnnounceCommand(this));
-        commands.add(new AuditCommand(this));
-        commands.addAll(ToolCommands.all(this));
-        commands.addAll(InfoCommands.all());
+        commands.addAll(UserActionCommand.all(vortex));
+        commands.add(new StrikeCommand(vortex, false));
+        commands.add(new StrikeCommand(vortex, true));
+        commands.add(new CheckCommand(vortex));
+        commands.add(new ReasonCommand(vortex));
+        commands.add(new RaidModeCommand(vortex));
+        commands.add(new SlowmodeCommand(vortex));
+        commands.add(new VoiceKickCommand(vortex));
+        commands.add(new VoiceMoveCommand(vortex));
+        commands.add(new SettingsCommand(vortex));
+        commands.add(new LogChannelCommand(vortex));
+        commands.add(new TimezoneCommand(vortex));
+        commands.add(new RoleSettingCommand(vortex, false));
+        commands.add(new RoleSettingCommand(vortex, true));
+        commands.add(new PunishmentCommand(vortex));
+        commands.add(new AutomodCommand(vortex));
+        commands.add(new FilterCommand(vortex));
+        commands.add(new IgnoreCommand(vortex));
+        commands.add(new InviteWhitelistCommand(vortex));
+        commands.add(new CleanCommand(vortex));
+        commands.add(new SetupCommand(vortex));
+        commands.add(new AnnounceCommand(vortex));
+        commands.add(new AuditCommand(vortex));
+        commands.addAll(ToolCommands.all(vortex));
+        commands.addAll(InfoCommands.all(vortex));
+        commands.add(new LanguageCommand(vortex));
         return commands;
     }
     
@@ -193,6 +206,25 @@ public class Vortex
     public GuildConfigService getGuildConfigService()
     {
         return guildConfig;
+    }
+    
+    /**
+     * @return そのサーバーの言語で文を取り出す口。サーバーが言語を選んでいなければ、Botの既定の言語
+     */
+    public Localizer localizer(Guild guild)
+    {
+        Language chosen = database.settings.getSettings(guild).getLanguage();
+        return new Localizer(messageCatalog, chosen == null ? defaultLanguage : chosen);
+    }
+    
+    public Messages getMessageCatalog()
+    {
+        return messageCatalog;
+    }
+    
+    public Language getDefaultLanguage()
+    {
+        return defaultLanguage;
     }
     
     public Config getConfig()

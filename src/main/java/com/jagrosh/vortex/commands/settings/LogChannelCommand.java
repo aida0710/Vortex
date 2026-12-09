@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.settings;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.config.GuildConfigService;
 import com.jagrosh.vortex.config.GuildConfigService.LogType;
 import com.jagrosh.vortex.config.InvalidSettingException;
@@ -48,7 +49,7 @@ public class LogChannelCommand extends AdminCommand
     {
         OptionData type = new OptionData(OptionType.STRING, TYPE_OPTION, "Which log to view or change", true);
         for(LogType logType: LogType.values())
-            type.addChoice(logType.title, logType.key);
+            type.addChoice(logType.englishName, logType.key);
         return guildCommand("log", "Views or sets the channel a log is sent to")
                 .addOptions(type)
                 .addOptions(new OptionData(OptionType.CHANNEL, CHANNEL_OPTION, "Channel to send the log to (shows the current channel if omitted)", false)
@@ -59,6 +60,7 @@ public class LogChannelCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
+        Localizer t = text(event);
         Guild guild = event.getGuild();
         GuildConfigService config = vortex.getGuildConfigService();
         LogType type = LogType.of(event.getOption(TYPE_OPTION, OptionMapping::getAsString));
@@ -66,28 +68,30 @@ public class LogChannelCommand extends AdminCommand
         boolean off = event.getOption(OFF_OPTION, false, OptionMapping::getAsBoolean);
         if(!off && channel == null)
         {
-            event.reply(currentState(type, guild)).queue();
+            event.reply(currentState(t, type, guild)).queue();
             return;
         }
         try
         {
             config.setLogChannel(guild, type, off ? null : channel);
-            event.reply(Replies.success(off ? type.title + " will not be sent" : type.title + " will now be sent in " + channel.getAsMention())).queue();
+            String logName = t.text("log." + type.key + ".name");
+            event.reply(Replies.success(off ? t.text("logchannel.off", logName) : t.text("logchannel.set", logName, channel.getAsMention()))).queue();
         }
         catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error(invalid.getMessage())).queue();
+            event.reply(Replies.error(invalid.describe(t))).queue();
         }
     }
     
-    private String currentState(LogType type, Guild guild)
+    private String currentState(Localizer t, LogType type, Guild guild)
     {
+        String logName = t.text("log." + type.key + ".name");
         TextChannel current = vortex.getGuildConfigService().logChannel(guild, type);
         if(current == null)
-            return Replies.warning(type.title + " are not currently enabled on the server. Please include a channel.");
-        String state = Replies.success(type.title + " are currently being sent in " + current.getAsMention());
+            return Replies.warning(t.text("logchannel.notEnabled", logName));
+        String state = Replies.success(t.text("logchannel.current", logName, current.getAsMention()));
         if(!guild.getSelfMember().hasPermission(current, GuildConfigService.LOG_CHANNEL_PERMISSIONS))
-            state += "\n" + Replies.warning("I am missing some of the permissions I need in " + current.getAsMention() + "!");
+            state += "\n" + Replies.warning(t.text("logchannel.missingPermissions", current.getAsMention()));
         return state;
     }
 }

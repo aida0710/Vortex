@@ -17,9 +17,11 @@ package com.jagrosh.vortex.commands.general;
 
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Emoji;
+import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.PublicCommand;
 import com.jagrosh.vortex.commands.Replies;
 import com.jagrosh.vortex.commands.SlashCommand;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.OtherUtil;
 import java.time.format.DateTimeFormatter;
@@ -48,16 +50,24 @@ public class InfoCommands
     private final static String ROLE_OPTION = "role";
     private final static DateTimeFormatter DATE_FORMAT = DateTimeFormatter.RFC_1123_DATE_TIME;
     
-    public static List<SlashCommand> all()
+    private final Vortex vortex;
+    
+    private InfoCommands(Vortex vortex)
     {
+        this.vortex = vortex;
+    }
+    
+    public static List<SlashCommand> all(Vortex vortex)
+    {
+        InfoCommands info = new InfoCommands(vortex);
         return List.of(
-            command("about", "Shows information about this bot", data -> {}, InfoCommands::about),
-            command("ping", "Checks the bot's latency", data -> {}, InfoCommands::ping),
-            command("serverinfo", "Shows information about this server", data -> {}, InfoCommands::serverInfo),
+            command("about", "Shows information about this bot", data -> {}, info::about),
+            command("ping", "Checks the bot's latency", data -> {}, info::ping),
+            command("serverinfo", "Shows information about this server", data -> {}, info::serverInfo),
             command("userinfo", "Shows information about a member", 
-                    data -> data.addOption(OptionType.USER, USER_OPTION, "Member to show (yourself if omitted)", false), InfoCommands::userInfo),
+                    data -> data.addOption(OptionType.USER, USER_OPTION, "Member to show (yourself if omitted)", false), info::userInfo),
             command("roleinfo", "Shows information about a role", 
-                    data -> data.addOption(OptionType.ROLE, ROLE_OPTION, "Role to show", true), InfoCommands::roleInfo)
+                    data -> data.addOption(OptionType.ROLE, ROLE_OPTION, "Role to show", true), info::roleInfo)
         );
     }
     
@@ -81,99 +91,106 @@ public class InfoCommands
         };
     }
     
-    private static void about(SlashCommandInteractionEvent event)
+    private void about(SlashCommandInteractionEvent event)
     {
+        Localizer t = vortex.localizer(event.getGuild());
         ShardManager shards = event.getJDA().getShardManager();
         String name = event.getJDA().getSelfUser().getName();
-        event.reply(Emoji.VORTEX + " **All about " + name + "** " + Emoji.VORTEX)
+        event.reply(Emoji.VORTEX + " " + t.text("about.title", name) + " " + Emoji.VORTEX)
                 .setEmbeds(new EmbedBuilder()
                         .setColor(event.getGuild().getSelfMember().getColor())
-                        .setDescription("Hello, I am **" + name + "**, a bot designed to keep your server safe and make moderating fast and easy!\n"
-                                + "I am based on [Vortex](https://github.com/jagrosh/Vortex) by **jagrosh**, written in Java using [JDA](" + JDAInfo.GITHUB + ").\n"
-                                + "Type `/` to see my commands.")
-                        .addField("Stats", shards.getShardsTotal() + " Shards\n" + shards.getGuildCache().size() + " Servers", true)
-                        .addField("", shards.getUserCache().size() + " Users\n" + Math.round(shards.getAverageGatewayPing()) + "ms Avg Ping", true)
-                        .setFooter("Last restart", null)
+                        .setDescription(t.text("about.description", name, JDAInfo.GITHUB))
+                        .addField(t.text("about.stats"), t.text("about.shardsAndServers", shards.getShardsTotal(), shards.getGuildCache().size()), true)
+                        .addField("", t.text("about.usersAndPing", shards.getUserCache().size(), Math.round(shards.getAverageGatewayPing())), true)
+                        .setFooter(t.text("about.lastRestart"), null)
                         .setTimestamp(Constants.STARTUP)
                         .build())
                 .queue();
     }
     
-    private static void ping(SlashCommandInteractionEvent event)
+    private void ping(SlashCommandInteractionEvent event)
     {
         long sent = System.currentTimeMillis();
         event.reply("Ping: ...").queue(hook -> hook.editOriginal("Ping: " + (System.currentTimeMillis() - sent) 
                 + "ms | Websocket: " + event.getJDA().getGatewayPing() + "ms").queue());
     }
     
-    private static void serverInfo(SlashCommandInteractionEvent event)
+    private void serverInfo(SlashCommandInteractionEvent event)
     {
+        Localizer t = vortex.localizer(event.getGuild());
         Guild guild = event.getGuild();
         Member owner = guild.getOwner();
         long botCount = guild.getMemberCache().stream().filter(member -> member.getUser().isBot()).count();
         String info = LINESTART + "ID: **" + guild.getId() + "**\n"
-                + LINESTART + "Owner: " + (owner == null ? "Unknown" : FormatUtil.formatUser(owner.getUser())) + "\n"
-                + LINESTART + "Creation: **" + guild.getTimeCreated().format(DATE_FORMAT) + "**\n"
-                + LINESTART + "Users: **" + guild.getMemberCount() + "** (" + botCount + " bots)\n"
-                + LINESTART + "Channels: **" + guild.getTextChannelCache().size() + "** Text, **" + guild.getVoiceChannelCache().size() + "** Voice, **" 
-                        + guild.getForumChannelCache().size() + "** Forum, **" + guild.getCategoryCache().size() + "** Categories\n"
-                + LINESTART + "Roles: **" + guild.getRoleCache().size() + "**\n"
-                + LINESTART + "Boosts: **" + guild.getBoostCount() + "**\n"
-                + LINESTART + "Verification: **" + guild.getVerificationLevel().name() + "**"
-                + (guild.getFeatures().isEmpty() ? "" : "\n" + LINESTART + "Features: **" + String.join("**, **", guild.getFeatures()) + "**");
+                + LINESTART + t.text("info.server.owner", owner == null ? t.text("info.unknown") : FormatUtil.formatUser(owner.getUser())) + "\n"
+                + LINESTART + t.text("info.creation", guild.getTimeCreated().format(DATE_FORMAT)) + "\n"
+                + LINESTART + t.text("info.server.users", guild.getMemberCount(), botCount) + "\n"
+                + LINESTART + t.text("info.server.channels", guild.getTextChannelCache().size(), guild.getVoiceChannelCache().size(), 
+                        guild.getForumChannelCache().size(), guild.getCategoryCache().size()) + "\n"
+                + LINESTART + t.text("info.server.roles", guild.getRoleCache().size()) + "\n"
+                + LINESTART + t.text("info.server.boosts", guild.getBoostCount()) + "\n"
+                + LINESTART + t.text("info.server.verification", guild.getVerificationLevel().name())
+                + (guild.getFeatures().isEmpty() ? "" : "\n" + LINESTART + t.text("info.server.features", String.join("**, **", guild.getFeatures())));
         EmbedBuilder embed = new EmbedBuilder().setColor(owner == null ? null : owner.getColor()).setDescription(info);
         if(guild.getIconUrl() != null)
             embed.setThumbnail(guild.getIconUrl());
         if(guild.getSplashUrl() != null)
             embed.setImage(guild.getSplashUrl() + "?size=1024");
-        event.reply(FormatUtil.filterEveryone("🖥 Information about **" + guild.getName() + "**:")).setEmbeds(embed.build()).queue(); // 🖥
+        event.reply(FormatUtil.filterEveryone("🖥 " + t.text("info.server.title", guild.getName()))).setEmbeds(embed.build()).queue(); // 🖥
     }
     
-    private static void userInfo(SlashCommandInteractionEvent event)
+    private void userInfo(SlashCommandInteractionEvent event)
     {
+        Localizer t = vortex.localizer(event.getGuild());
         Member member = event.getOption(USER_OPTION, event.getMember(), OptionMapping::getAsMember);
         if(member == null)
         {
-            event.reply(Replies.error("That user is not a member of this server.")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("info.user.notMember"))).setEphemeral(true).queue();
             return;
         }
         User user = member.getUser();
         StringBuilder info = new StringBuilder(LINESTART + "Discord ID: **" + user.getId() + "** ");
         user.getFlags().forEach(flag -> info.append(OtherUtil.getEmoji(flag)));
         if(user.getGlobalName() != null)
-            info.append("\n" + LINESTART + "Display Name: ").append(FormatUtil.formatName(user.getGlobalName()));
+            info.append("\n" + LINESTART).append(t.text("info.user.displayName", FormatUtil.formatName(user.getGlobalName())));
         if(member.getNickname() != null)
-            info.append("\n" + LINESTART + "Nickname: ").append(FormatUtil.formatName(member.getNickname()));
-        String roles = member.getRoles().isEmpty() ? "None" 
+            info.append("\n" + LINESTART).append(t.text("info.user.nickname", FormatUtil.formatName(member.getNickname())));
+        String roles = member.getRoles().isEmpty() ? t.text("info.none") 
                 : "`" + member.getRoles().stream().map(Role::getName).collect(Collectors.joining("`, `")) + "`";
-        info.append("\n" + LINESTART + "Roles: ").append(roles);
-        info.append("\n" + LINESTART + "Account Creation: **").append(user.getTimeCreated().format(DATE_FORMAT)).append("**");
+        info.append("\n" + LINESTART).append(t.text("info.user.roles", roles));
+        info.append("\n" + LINESTART).append(t.text("info.user.accountCreation", user.getTimeCreated().format(DATE_FORMAT)));
         long joinPosition = event.getGuild().getMemberCache().stream().filter(other -> other.getTimeJoined().isBefore(member.getTimeJoined())).count() + 1;
-        info.append("\n" + LINESTART + "Server Join Date: **").append(member.getTimeJoined().format(DATE_FORMAT)).append("** `(#").append(joinPosition).append(")`");
-        event.reply((user.isBot() ? Emoji.BOT : "👤") + " Information about " + FormatUtil.formatUser(user) + ":") // 👤
+        info.append("\n" + LINESTART).append(t.text("info.user.joinDate", member.getTimeJoined().format(DATE_FORMAT), joinPosition));
+        event.reply((user.isBot() ? Emoji.BOT : "👤") + " " + t.text("info.user.title", FormatUtil.formatUser(user))) // 👤
                 .setEmbeds(new EmbedBuilder().setColor(member.getColor()).setThumbnail(member.getEffectiveAvatarUrl())
                         .setDescription(FormatUtil.filterEveryone(info.toString())).build())
                 .queue();
     }
     
-    private static void roleInfo(SlashCommandInteractionEvent event)
+    private void roleInfo(SlashCommandInteractionEvent event)
     {
+        Localizer t = vortex.localizer(event.getGuild());
         Role role = event.getOption(ROLE_OPTION, OptionMapping::getAsRole);
         long memberCount = role.isPublicRole() ? event.getGuild().getMemberCount() 
                 : event.getGuild().getMemberCache().stream().filter(member -> member.getRoles().contains(role)).count();
-        String permissions = role.getPermissions().isEmpty() ? "None" 
+        String permissions = role.getPermissions().isEmpty() ? t.text("info.none") 
                 : "`" + role.getPermissions().stream().map(permission -> permission.getName()).collect(Collectors.joining("`, `")) + "`";
         String info = LINESTART + "ID: **" + role.getId() + "**\n"
-                + LINESTART + "Creation: **" + role.getTimeCreated().format(DATE_FORMAT) + "**\n"
-                + LINESTART + "Position: **" + role.getPosition() + "**\n"
-                + LINESTART + "Color: **#" + String.format("%06X", role.getColors().getPrimaryRaw() & 0xFFFFFF) + "**\n"
-                + LINESTART + "Mentionable: **" + role.isMentionable() + "**\n"
-                + LINESTART + "Hoisted: **" + role.isHoisted() + "**\n"
-                + LINESTART + "Managed: **" + role.isManaged() + "**\n"
-                + LINESTART + "Members: **" + memberCount + "**\n"
-                + LINESTART + "Permissions: " + permissions;
-        event.reply(FormatUtil.filterEveryone("🎭 Information about **" + role.getName() + "**:")) // 🎭
+                + LINESTART + t.text("info.creation", role.getTimeCreated().format(DATE_FORMAT)) + "\n"
+                + LINESTART + t.text("info.role.position", role.getPosition()) + "\n"
+                + LINESTART + t.text("info.role.color", String.format("#%06X", role.getColors().getPrimaryRaw() & 0xFFFFFF)) + "\n"
+                + LINESTART + t.text("info.role.mentionable", yesNo(t, role.isMentionable())) + "\n"
+                + LINESTART + t.text("info.role.hoisted", yesNo(t, role.isHoisted())) + "\n"
+                + LINESTART + t.text("info.role.managed", yesNo(t, role.isManaged())) + "\n"
+                + LINESTART + t.text("info.role.members", memberCount) + "\n"
+                + LINESTART + t.text("info.role.permissions", permissions);
+        event.reply(FormatUtil.filterEveryone("🎭 " + t.text("info.role.title", role.getName()))) // 🎭
                 .setEmbeds(new EmbedBuilder().setColor(role.getColors().getPrimary()).setDescription(info).build())
                 .queue();
+    }
+    
+    private static String yesNo(Localizer t, boolean value)
+    {
+        return t.text(value ? "info.yes" : "info.no");
     }
 }

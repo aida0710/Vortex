@@ -18,6 +18,7 @@ package com.jagrosh.vortex.commands.moderation;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.i18n.Localizer;
 import java.util.List;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
@@ -57,27 +58,28 @@ public class VoiceMoveCommand extends ModeratorCommand
     {
         if(!ensureBotPermissions(event, Permission.VOICE_MOVE_OTHERS))
             return;
+        Localizer t = text(event);
         AudioChannel to = event.getOption(TO_OPTION, option -> option.getAsChannel().asAudioChannel());
         AudioChannel from = event.getOption(FROM_OPTION, option -> option.getAsChannel().asAudioChannel());
         if(from == null && event.getMember().getVoiceState() != null)
             from = event.getMember().getVoiceState().getChannel();
         if(from == null)
         {
-            event.reply(Replies.error("You must be in or specify a voice channel to move users from!")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("voicemove.noSource"))).setEphemeral(true).queue();
             return;
         }
         if(from.getIdLong() == to.getIdLong())
         {
-            event.reply(Replies.error("The two voice channels are the same!")).setEphemeral(true).queue();
+            event.reply(Replies.error(t.text("voicemove.sameChannel"))).setEphemeral(true).queue();
             return;
         }
         List<Member> members = from.getMembers();
         if(members.isEmpty())
         {
-            event.reply(Replies.warning("Nobody is in **"+from.getName()+"**.")).queue();
+            event.reply(Replies.warning(t.text("voicemove.empty", from.getName()))).queue();
             return;
         }
         members.forEach(member -> event.getGuild().moveVoiceMember(member, to).queue(success -> {}, failure -> {}));
-        event.reply(Replies.success("Moving **"+members.size()+"** users from **"+from.getName()+"** to **"+to.getName()+"**.")).queue();
+        event.reply(Replies.success(t.text("voicemove.moving", members.size(), from.getName(), to.getName()))).queue();
     }
 }

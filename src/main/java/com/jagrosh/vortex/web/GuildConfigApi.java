@@ -23,6 +23,7 @@ import com.jagrosh.vortex.config.GuildConfigService.FilterDefinition;
 import com.jagrosh.vortex.config.GuildConfigService.LogType;
 import com.jagrosh.vortex.config.GuildConfigService.Punishment;
 import com.jagrosh.vortex.config.InvalidSettingException;
+import com.jagrosh.vortex.i18n.Language;
 import com.jagrosh.vortex.database.managers.GuildSettingsDataManager.GuildSettings;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -76,8 +77,9 @@ public class GuildConfigApi
     /**
      * @param logChannels ログの種類（mod、message、server、voice、avatar）から出力先のチャンネルIDへの対応。出していない種類は入れない
      * @param timezone    Asia/Tokyo のようなタイムゾーンのID
+     * @param botLanguage Botがこのサーバーで返す文の言語のコード（設定画面の表示の言語とは別）。nullなら変えない
      */
-    public record GeneralConfig(String moderatorRoleId, String mutedRoleId, String timezone, Map<String,String> logChannels) {}
+    public record GeneralConfig(String moderatorRoleId, String mutedRoleId, String timezone, String botLanguage, Map<String,String> logChannels) {}
     
     /**
      * @param action MUTE、KICK、SOFTBAN、SILENTBAN、BAN
@@ -147,7 +149,7 @@ public class GuildConfigApi
         Role mutedRole = settings.getConfiguredMutedRole(guild);
         Role mutedRoleInUse = settings.getMutedRole(guild);
         GeneralConfig general = new GeneralConfig(moderatorRole == null ? null : moderatorRole.getId(), 
-                mutedRole == null ? null : mutedRole.getId(), settings.getTimezone().getId(), logChannels);
+                mutedRole == null ? null : mutedRole.getId(), settings.getTimezone().getId(), config.language(guild).code, logChannels);
         
         List<ChannelOption> channels = guild.getChannels().stream()
                 .filter(channel -> viewer.hasPermission(channel, Permission.VIEW_CHANNEL))
@@ -183,11 +185,17 @@ public class GuildConfigApi
             String channelId = requested.get(type.key);
             TextChannel channel = channelId == null || channelId.isEmpty() ? null : guild.getTextChannelById(channelId);
             if(channelId != null && !channelId.isEmpty() && channel == null)
-                throw new InvalidSettingException("entityMissing", "The channel for "+type.title+" could not be found.");
+                throw new InvalidSettingException("entityMissing");
             logChannels.put(type, channel);
         }
         
+        Language botLanguage = general.botLanguage() == null ? null : Language.ofCode(general.botLanguage());
+        if(general.botLanguage() != null && botLanguage == null)
+            throw new InvalidSettingException("unknownLanguage", general.botLanguage());
+        
         config.setTimezone(guild, general.timezone());
+        if(botLanguage != null)
+            config.setLanguage(guild, botLanguage);
         config.setModeratorRole(guild, moderatorRole);
         config.setMutedRole(guild, mutedRole);
         logChannels.forEach((type, channel) -> 
@@ -210,10 +218,10 @@ public class GuildConfigApi
     {
         List<Role> roles = new ArrayList<>();
         for(String roleId: ignores.roleIds() == null ? List.<String>of() : ignores.roleIds())
-            roles.add(requireFound(guild.getRoleById(roleId), "role"));
+            roles.add(requireFound(guild.getRoleById(roleId)));
         List<GuildChannel> channels = new ArrayList<>();
         for(String channelId: ignores.channelIds() == null ? List.<String>of() : ignores.channelIds())
-            channels.add(requireFound(guild.getGuildChannelById(channelId), "channel"));
+            channels.add(requireFound(guild.getGuildChannelById(channelId)));
         config.replaceIgnores(guild, roles, channels);
     }
     
@@ -228,7 +236,7 @@ public class GuildConfigApi
             }
             catch(NumberFormatException notAnId)
             {
-                throw new InvalidSettingException("invalidServerId", "`"+guildId+"` is not a valid server ID.");
+                throw new InvalidSettingException("invalidServerId", guildId);
             }
         }
         config.replaceInviteWhitelist(guild, parsed);
@@ -243,13 +251,13 @@ public class GuildConfigApi
     {
         if(roleId == null || roleId.isEmpty())
             return null;
-        return requireFound(guild.getRoleById(roleId), "role");
+        return requireFound(guild.getRoleById(roleId));
     }
     
-    private static <T> T requireFound(T entity, String kind)
+    private static <T> T requireFound(T entity)
     {
         if(entity == null)
-            throw new InvalidSettingException("entityMissing", "A selected "+kind+" no longer exists. Please reload the page.");
+            throw new InvalidSettingException("entityMissing");
         return entity;
     }
     
@@ -261,7 +269,7 @@ public class GuildConfigApi
         }
         catch(IllegalArgumentException | NullPointerException unknown)
         {
-            throw new InvalidSettingException("`"+name+"` is not a valid action.");
+            throw new InvalidSettingException("invalidAction", name);
         }
     }
 }

@@ -15,6 +15,9 @@
  */
 package com.jagrosh.vortex.commands;
 
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
+import java.util.Set;
+import com.jagrosh.vortex.Vortex;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +36,13 @@ public class CommandRegistry implements EventListener
 {
     private final static Logger LOG = LoggerFactory.getLogger(CommandRegistry.class);
     
+    private final Vortex vortex;
+    private final CommandDescriptions descriptions = new CommandDescriptions();
     private final Map<String,SlashCommand> commandsByName = new LinkedHashMap<>();
     
-    public CommandRegistry(List<SlashCommand> commands)
+    public CommandRegistry(Vortex vortex, List<SlashCommand> commands)
     {
+        this.vortex = vortex;
         commands.forEach(command -> commandsByName.put(command.data().getName(), command));
     }
 
@@ -57,9 +63,18 @@ public class CommandRegistry implements EventListener
         if(event.getJDA().getShardInfo().getShardId() != 0)
             return;
         event.getJDA().updateCommands()
-                .addCommands(commandsByName.values().stream().map(SlashCommand::data).collect(Collectors.toList()))
+                .addCommands(commandsByName.values().stream().map(this::localizedData).collect(Collectors.toList()))
                 .queue(registered -> LOG.info("Registered " + registered.size() + " slash commands"),
                         failure -> LOG.error("Failed to register slash commands", failure));
+    }
+    
+    private SlashCommandData localizedData(SlashCommand command)
+    {
+        SlashCommandData data = command.data();
+        Set<String> missing = descriptions.addJapanese(data);
+        if(!missing.isEmpty())
+            LOG.warn("No Japanese description for: " + missing);
+        return data;
     }
     
     private void onSlashCommand(SlashCommandInteractionEvent event)
@@ -69,12 +84,12 @@ public class CommandRegistry implements EventListener
             return;
         if(!event.isFromGuild())
         {
-            event.reply(Replies.error("This command is not available in Direct Messages!")).setEphemeral(true).queue();
+            event.reply(Replies.error(vortex.getMessageCatalog().text(vortex.getDefaultLanguage(), "command.notInDm"))).setEphemeral(true).queue();
             return;
         }
         if(!command.isAllowed(event))
         {
-            event.reply(Replies.error("You do not have permission to use this command.")).setEphemeral(true).queue();
+            event.reply(Replies.error(vortex.localizer(event.getGuild()).text("command.notAllowed"))).setEphemeral(true).queue();
             return;
         }
         try
@@ -84,7 +99,7 @@ public class CommandRegistry implements EventListener
         catch(RuntimeException ex)
         {
             LOG.error("Exception in command /" + event.getName(), ex);
-            String message = Replies.error("An unexpected error occurred.");
+            String message = Replies.error(vortex.localizer(event.getGuild()).text("command.unexpectedError"));
             if(event.isAcknowledged())
                 event.getHook().sendMessage(message).queue();
             else

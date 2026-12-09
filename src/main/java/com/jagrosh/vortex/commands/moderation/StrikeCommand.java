@@ -19,6 +19,7 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.ModeratorCommand;
 import com.jagrosh.vortex.commands.Replies;
 import com.jagrosh.vortex.database.managers.PunishmentManager;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.moderation.ModerationService.Status;
 import com.jagrosh.vortex.moderation.UserIdList;
 import com.jagrosh.vortex.utils.FormatUtil;
@@ -71,7 +72,7 @@ public class StrikeCommand extends ModeratorCommand
         Set<Long> userIds = UserIdList.parse(event.getOption(USERS_OPTION, OptionMapping::getAsString));
         if(userIds.isEmpty() || userIds.size() > MAX_TARGETS)
         {
-            event.reply(Replies.error("Please include between 1 and " + MAX_TARGETS + " users (@mentions or IDs)!")).setEphemeral(true).queue();
+            event.reply(Replies.error(text(event).text("command.usersRange", MAX_TARGETS))).setEphemeral(true).queue();
             return;
         }
         String reason = event.getOption(REASON_OPTION, OptionMapping::getAsString);
@@ -90,30 +91,32 @@ public class StrikeCommand extends ModeratorCommand
     
     private String strike(SlashCommandInteractionEvent event, long userId, int count, String reason)
     {
+        Localizer t = text(event);
         User target = retrieveUser(event, userId);
         if(target == null)
-            return Replies.error("`" + userId + "` is not a valid user ID.");
+            return Replies.error(t.text("command.invalidUserId", userId));
         String refusal = refusalMessage(event, target);
         if(refusal != null)
             return refusal;
         vortex.getStrikeHandler().applyStrikes(event.getMember(), event.getTimeCreated(), target, count, reason);
-        return Replies.success("Successfully gave `" + count + "` strikes to " + FormatUtil.formatUser(target));
+        return Replies.success(t.text("strike.given", count, FormatUtil.formatUser(target)));
     }
     
     private String pardon(SlashCommandInteractionEvent event, long userId, int count, String reason)
     {
+        Localizer t = text(event);
         User target = retrieveUser(event, userId);
         if(target == null)
-            return Replies.error("`" + userId + "` is not a valid user ID.");
+            return Replies.error(t.text("command.invalidUserId", userId));
         String refusal = refusalMessage(event, target);
         if(refusal != null)
             return refusal;
         int strikes = vortex.getDatabase().strikes.getStrikes(event.getGuild(), userId);
         if(strikes == 0)
-            return Replies.warning(FormatUtil.formatUser(target) + " has no strikes.");
+            return Replies.warning(t.text("strike.none", FormatUtil.formatUser(target)));
         int pardoned = Math.min(count, strikes);
         vortex.getStrikeHandler().pardonStrikes(event.getMember(), event.getTimeCreated(), userId, pardoned, reason);
-        return Replies.success("Successfully pardoned `" + pardoned + "` strikes from " + FormatUtil.formatUser(target));
+        return Replies.success(t.text("strike.pardoned", pardoned, FormatUtil.formatUser(target)));
     }
     
     /**
@@ -121,19 +124,21 @@ public class StrikeCommand extends ModeratorCommand
      */
     private String refusalMessage(SlashCommandInteractionEvent event, User target)
     {
+        Localizer t = text(event);
         if(target.isBot())
-            return Replies.error("Strikes cannot be given to or taken from bots (" + FormatUtil.formatFullUser(target) + ")");
+            return Replies.error(t.text("strike.bot", FormatUtil.formatFullUser(target)));
         Status refusal = vortex.getModerationService().refusalFor(event.getMember(), event.getGuild().getMember(target));
         if(refusal == null)
             return null;
         // ストライクの取り消しは、相手がモデレーターでも構わない
         if(pardon && refusal == Status.TARGET_IS_MODERATOR)
             return null;
+        String verb = t.text("action.strike.verb");
         return switch(refusal)
         {
-            case MODERATOR_CANNOT_INTERACT -> Replies.error("You do not have permission to interact with " + FormatUtil.formatUser(target));
-            case BOT_CANNOT_INTERACT -> Replies.error("I am unable to interact with " + FormatUtil.formatUser(target));
-            default -> Replies.error("I won't strike " + FormatUtil.formatUser(target) + " because they have the Moderator Role");
+            case MODERATOR_CANNOT_INTERACT -> Replies.error(t.text("moderation.youCannot", verb, FormatUtil.formatUser(target)));
+            case BOT_CANNOT_INTERACT -> Replies.error(t.text("moderation.botCannot", verb, FormatUtil.formatUser(target)));
+            default -> Replies.error(t.text("moderation.targetIsModerator", verb, FormatUtil.formatUser(target)));
         };
     }
     

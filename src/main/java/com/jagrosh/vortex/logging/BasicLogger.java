@@ -17,6 +17,8 @@ package com.jagrosh.vortex.logging;
 
 import com.jagrosh.vortex.Emoji;
 import com.jagrosh.vortex.Vortex;
+import com.jagrosh.vortex.i18n.Localizer;
+import java.util.function.Function;
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
@@ -140,17 +142,18 @@ public class BasicLogger
             return;
         if(newMessage.getContentRaw().equals(oldMessage.getContentRaw()))
             return;
+        Localizer t = vortex.localizer(newMessage.getGuild());
         EmbedBuilder edit = new EmbedBuilder()
                 .setColor(Color.YELLOW)
-                .appendDescription("**From:** ")
+                .appendDescription(t.text("basiclog.from"))
                 .appendDescription(FormatUtil.formatMessage(oldMessage));
         String newm = FormatUtil.formatMessage(newMessage);
         if(edit.getDescriptionBuilder().length()+9+newm.length()>EDIT_DESCRIPTION_LIMIT)
-            edit.addField("To:", newm.length()>MessageEmbed.VALUE_MAX_LENGTH ? newm.substring(0,MessageEmbed.VALUE_MAX_LENGTH-8)+" (...)" : newm, false);
+            edit.addField(t.text("basiclog.toTitle"), newm.length()>MessageEmbed.VALUE_MAX_LENGTH ? newm.substring(0,MessageEmbed.VALUE_MAX_LENGTH-8)+" (...)" : newm, false);
         else
-            edit.appendDescription("\n**To:** "+newm);
+            edit.appendDescription("\n"+t.text("basiclog.to")+newm);
         log(newMessage.getTimeEdited()==null ? newMessage.getTimeCreated(): newMessage.getTimeEdited(), tc, EDIT, 
-                FormatUtil.formatFullUser(newMessage.getAuthor())+" edited a message in "+source.getAsMention()+":", edit.build());
+                t.text("basiclog.edited", FormatUtil.formatFullUser(newMessage.getAuthor()), source.getAsMention()), edit.build());
     }
     
     public void logMessageDelete(CachedMessage oldMessage)
@@ -179,7 +182,7 @@ public class BasicLogger
                 .appendDescription(formatted);
         User author = deleted.getAuthor(vortex.getShardManager());
         String user = author==null ? FormatUtil.formatCachedMessageFullUser(deleted) : FormatUtil.formatFullUser(author);
-        log(OffsetDateTime.now(), tc, DELETE, user+"'s message has been deleted from "+source.getAsMention()+":", delete.build());
+        log(OffsetDateTime.now(), tc, DELETE, vortex.localizer(tc.getGuild()).text("basiclog.deleted", user, source.getAsMention()), delete.build());
     }
     
     public void logMessageBulkDelete(List<CachedMessage> messages, int count, GuildMessageChannel source)
@@ -194,9 +197,10 @@ public class BasicLogger
             logSingleDelete(tc, source, messages.get(0));
             return;
         }
-        byte[] deletedText = LogUtil.logCachedMessagesForwards("Deleted Messages", messages, vortex.getShardManager()).getBytes(StandardCharsets.UTF_8);
-        logFile(OffsetDateTime.now(), tc, BULK_DELETE, "**"+count+"** messages were deleted from "+source.getAsMention()
-                +" (**"+messages.size()+"** logged):", deletedText, "DeletedMessages.txt");
+        Localizer t = vortex.localizer(source.getGuild());
+        byte[] deletedText = LogUtil.logCachedMessagesForwards(t.text("basiclog.deletedMessagesTitle"), messages, vortex.getShardManager()).getBytes(StandardCharsets.UTF_8);
+        logFile(OffsetDateTime.now(), tc, BULK_DELETE, t.text("basiclog.bulkDeleted", count, source.getAsMention(), messages.size()), 
+                deletedText, "DeletedMessages.txt");
     }
     
     public void logRedirectPath(Message message, String link, List<String> redirects)
@@ -208,7 +212,7 @@ public class BasicLogger
         for(int i=0; i<redirects.size(); i++)
             sb.append("\n").append(redirects.size()-1==i ? REDIR_END + " **" : REDIR_MID).append(redirects.get(i)).append(redirects.size()-1==i ? "**" : "");
         log(OffsetDateTime.now(), tc, REDIRECT, 
-                FormatUtil.formatFullUser(message.getAuthor())+"'s message in "+message.getGuildChannel().getAsMention()+" contained redirects:", 
+                vortex.localizer(message.getGuild()).text("basiclog.redirects", FormatUtil.formatFullUser(message.getAuthor()), message.getGuildChannel().getAsMention()), 
                 new EmbedBuilder().setColor(Color.BLUE.brighter().brighter()).appendDescription(sb.toString()).build());
     }
     
@@ -217,31 +221,34 @@ public class BasicLogger
     
     public void logNameChange(UserUpdateNameEvent event)
     {
-        logToServerLogsOf(event.getUser(), FormatUtil.formatName(event.getOldName())+" (ID:"
-                +event.getUser().getId()+") has changed names to "+FormatUtil.formatUser(event.getUser()));
+        logToServerLogsOf(event.getUser(), t -> t.text("basiclog.nameChanged", FormatUtil.formatName(event.getOldName()), 
+                event.getUser().getId(), FormatUtil.formatUser(event.getUser())));
     }
     
     public void logGlobalNameChange(UserUpdateGlobalNameEvent event)
     {
-        logToServerLogsOf(event.getUser(), FormatUtil.formatFullUser(event.getUser())+" has changed display names from "
-                +displayName(event.getOldGlobalName())+" to "+displayName(event.getNewGlobalName()));
+        logToServerLogsOf(event.getUser(), t -> t.text("basiclog.displayNameChanged", FormatUtil.formatFullUser(event.getUser()), 
+                displayName(t, event.getOldGlobalName()), displayName(t, event.getNewGlobalName())));
     }
     
-    private static String displayName(String globalName)
+    private static String displayName(Localizer t, String globalName)
     {
-        return globalName==null ? "_none_" : FormatUtil.formatName(globalName);
+        return globalName==null ? t.text("basiclog.noDisplayName") : FormatUtil.formatName(globalName);
     }
     
     /**
      * 名前の変更はサーバーに属さないイベントなので、そのユーザーがいるサーバーすべてのサーバーログに出す。
      */
-    private void logToServerLogsOf(User user, String message)
+    /**
+     * @param message サーバーごとの言語で、ログに書く文を作る関数
+     */
+    private void logToServerLogsOf(User user, Function<Localizer, String> message)
     {
         OffsetDateTime now = OffsetDateTime.now();
         user.getMutualGuilds().stream()
             .map(guild -> vortex.getDatabase().settings.getSettings(guild).getServerLogChannel(guild))
             .filter(tc -> tc!=null)
-            .forEachOrdered(tc -> log(now, tc, NAME, message, null));
+            .forEachOrdered(tc -> log(now, tc, NAME, message.apply(vortex.localizer(tc.getGuild())), null));
     }
     
     public void logGuildJoin(GuildMemberJoinEvent event)
@@ -251,9 +258,9 @@ public class BasicLogger
             return;
         OffsetDateTime now = OffsetDateTime.now();
         long seconds = event.getUser().getTimeCreated().until(now, ChronoUnit.SECONDS);
-        log(now, tc, JOIN, FormatUtil.formatFullUser(event.getUser())+" joined the server. "
-                +(seconds<NEW_ACCOUNT_SECONDS ? NEW : "")
-                +"\nCreation: "+event.getUser().getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME)+" ("+FormatUtil.secondsToTimeCompact(seconds)+" ago)", null);
+        log(now, tc, JOIN, vortex.localizer(event.getGuild()).text("basiclog.joined", FormatUtil.formatFullUser(event.getUser()), 
+                seconds<NEW_ACCOUNT_SECONDS ? NEW : "", event.getUser().getTimeCreated().format(DateTimeFormatter.RFC_1123_DATE_TIME), 
+                FormatUtil.secondsToTimeCompact(seconds)), null);
     }
     
     public void logGuildLeave(GuildMemberRemoveEvent event)
@@ -262,15 +269,16 @@ public class BasicLogger
         if(tc==null)
             return;
         OffsetDateTime now = OffsetDateTime.now();
-        String msg = FormatUtil.formatFullUser(event.getUser())+" left or was kicked from the server.";
+        Localizer t = vortex.localizer(event.getGuild());
+        String msg = t.text("basiclog.left", FormatUtil.formatFullUser(event.getUser()));
         Member member = event.getMember();
         if(member != null)
         {
             long seconds = member.getTimeJoined().until(now, ChronoUnit.SECONDS);
             String roles = member.getRoles().isEmpty() ? "" 
-                    : "\nRoles: `"+member.getRoles().stream().map(role -> role.getName()).collect(Collectors.joining("`, `"))+"`";
-            msg += "\nJoined: " + member.getTimeJoined().format(DateTimeFormatter.RFC_1123_DATE_TIME) 
-                    + " (" + FormatUtil.secondsToTimeCompact(seconds) + " ago)" + roles;
+                    : t.text("basiclog.leftRoles", "`"+member.getRoles().stream().map(role -> role.getName()).collect(Collectors.joining("`, `"))+"`");
+            msg += t.text("basiclog.leftJoined", member.getTimeJoined().format(DateTimeFormatter.RFC_1123_DATE_TIME), 
+                    FormatUtil.secondsToTimeCompact(seconds)) + roles;
         }
         log(now, tc, LEAVE, msg, null);
     }
@@ -283,15 +291,16 @@ public class BasicLogger
         TextChannel tc = vortex.getDatabase().settings.getSettings(event.getGuild()).getVoiceLogChannel(event.getGuild());
         if(tc==null)
             return;
+        Localizer t = vortex.localizer(event.getGuild());
         String user = FormatUtil.formatFullUser(event.getMember().getUser());
         AudioChannel left = event.getChannelLeft();
         AudioChannel joined = event.getChannelJoined();
         if(left==null)
-            log(OffsetDateTime.now(), tc, Emoji.VOICE_JOIN, user+" has joined voice channel _"+joined.getName()+"_", null);
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_JOIN, t.text("basiclog.voiceJoined", user, joined.getName()), null);
         else if(joined==null)
-            log(OffsetDateTime.now(), tc, Emoji.VOICE_LEAVE, user+" has left voice channel _"+left.getName()+"_", null);
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_LEAVE, t.text("basiclog.voiceLeft", user, left.getName()), null);
         else
-            log(OffsetDateTime.now(), tc, Emoji.VOICE_CHANGE, user+" has moved voice channels from _"+left.getName()+"_ to _"+joined.getName()+"_", null);
+            log(OffsetDateTime.now(), tc, Emoji.VOICE_CHANGE, t.text("basiclog.voiceMoved", user, left.getName(), joined.getName()), null);
     }
     
     
@@ -310,9 +319,10 @@ public class BasicLogger
         {
             byte[] im = avatarSaver.makeAvatarImage(event.getUser(), event.getOldAvatarUrl(ImageFormat.PNG), event.getOldAvatarId());
             if(im!=null)
-                logs.forEach(tc -> logFile(now, tc, AVATAR, FormatUtil.formatFullUser(event.getUser())+" has changed avatars"
-                        +(event.getUser().getAvatarId()!=null && event.getUser().getAvatarId().startsWith("a_") ? " " + Emoji.GIF_AVATAR : "")
-                        +":", im, "AvatarChange.png"));
+                logs.forEach(tc -> logFile(now, tc, AVATAR, vortex.localizer(tc.getGuild()).text("basiclog.avatarChanged", 
+                        FormatUtil.formatFullUser(event.getUser()), 
+                        event.getUser().getAvatarId()!=null && event.getUser().getAvatarId().startsWith("a_") ? " " + Emoji.GIF_AVATAR : ""), 
+                        im, "AvatarChange.png"));
         });
     }
 }
