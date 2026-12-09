@@ -132,6 +132,7 @@ public class Vortex
         commands.add(new StrikeCommand(vortex, false));
         commands.add(new StrikeCommand(vortex, true));
         commands.add(new CheckCommand(vortex));
+        commands.add(new BanSearchCommand(vortex));
         commands.add(new ReasonCommand(vortex));
         commands.add(new RaidModeCommand(vortex));
         commands.add(new SlowmodeCommand(vortex));
@@ -151,6 +152,7 @@ public class Vortex
         commands.add(new SetupCommand(vortex));
         commands.add(new AnnounceCommand(vortex));
         commands.add(new AuditCommand(vortex));
+        commands.add(new LookupCommand(vortex));
         commands.addAll(ToolCommands.all(vortex));
         commands.addAll(InfoCommands.all(vortex));
         commands.add(new LanguageCommand(vortex));
