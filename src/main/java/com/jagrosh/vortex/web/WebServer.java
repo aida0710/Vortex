@@ -87,7 +87,11 @@ public class WebServer
             javalin.routes.before("/api/*", this::authenticate);
             javalin.routes.get("/api/session", context -> context.json(Map.of("user", context.<User>attribute(USER_ATTRIBUTE))));
             javalin.routes.get("/api/guilds", context -> context.json(api.manageableGuilds(user(context).id())));
-            javalin.routes.get("/api/guilds/{guildId}/config", context -> context.json(api.read(guild(context))));
+            javalin.routes.get("/api/guilds/{guildId}/config", context -> 
+            {
+                Guild guild = guild(context);
+                context.json(api.read(guild, guild.getMemberById(user(context).id())));
+            });
             javalin.routes.put("/api/guilds/{guildId}/general", context -> 
                     save(context, guild -> api.writeGeneral(guild, context.bodyAsClass(GeneralConfig.class))));
             javalin.routes.put("/api/guilds/{guildId}/automod", context -> 
@@ -208,6 +212,6 @@ public class WebServer
         action.save(guild);
         LOG.info("Settings of " + guild.getId() + " were changed on the web by " + user(context).id() + " (" + context.path() + ")");
         // 保存後の状態を返し、画面がそのまま表示を更新できるようにする
-        context.json(api.read(guild));
+        context.json(api.read(guild, guild.getMemberById(user(context).id())));
     }
 }

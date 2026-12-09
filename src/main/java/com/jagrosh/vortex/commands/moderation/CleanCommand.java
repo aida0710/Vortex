@@ -182,7 +182,7 @@ public class CleanCommand extends ModeratorCommand
         // 履歴の取得と削除には時間がかかるので、応答を保留して別スレッドで進める。
         // 応答は実行した本人にだけ見せる（チャンネルに結果のメッセージを残さない）
         event.deferReply(true).queue();
-        vortex.getThreadpool().execute(() -> clean(event, channel, criteria, lookThrough));
+        runDeferred(event, () -> clean(event, channel, criteria, lookThrough));
     }
     
     private void clean(SlashCommandInteractionEvent event, GuildMessageChannel channel, Criteria criteria, int lookThrough)

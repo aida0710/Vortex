@@ -22,12 +22,16 @@ import net.dv8tion.jda.api.interactions.InteractionContextType;
 import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * モデレーターロールか、指定の権限を持つ人だけが使えるコマンドの共通部分。
  */
 public abstract class ModeratorCommand implements SlashCommand
 {
+    private final static Logger LOG = LoggerFactory.getLogger(ModeratorCommand.class);
+    
     protected final Vortex vortex;
     private final Permission[] requiredPermissions;
     
@@ -54,6 +58,26 @@ public abstract class ModeratorCommand implements SlashCommand
     public boolean isAllowed(SlashCommandInteractionEvent event)
     {
         return CommandAccess.isModerator(vortex, event.getMember(), event.getGuildChannel(), requiredPermissions);
+    }
+    
+    /**
+     * 応答を保留済みのコマンドの続きを、別スレッドで実行する（履歴の取得のように待ちの長い処理のため）。
+     * 途中で例外が出ても応答が保留のまま残らないよう、エラーを応答する。
+     */
+    protected void runDeferred(SlashCommandInteractionEvent event, Runnable work)
+    {
+        vortex.getThreadpool().execute(() -> 
+        {
+            try
+            {
+                work.run();
+            }
+            catch(RuntimeException failure)
+            {
+                LOG.error("Exception in command /" + event.getName(), failure);
+                event.getHook().sendMessage(Replies.error("An unexpected error occurred.")).queue();
+            }
+        });
     }
     
     /**

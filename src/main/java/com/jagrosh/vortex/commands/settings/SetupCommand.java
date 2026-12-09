@@ -94,7 +94,7 @@ public class SetupCommand extends AdminCommand
         }
         // 全チャンネルの権限を書き換えるので時間がかかる。応答を保留して別スレッドで進める
         event.deferReply().queue();
-        vortex.getThreadpool().execute(() -> event.getHook().sendMessage(setUpMutedRole(event.getGuild(), existing)).queue());
+        runDeferred(event, () -> event.getHook().sendMessage(setUpMutedRole(event.getGuild(), existing)).queue());
     }
     
     private String setUpAutomod(Guild guild)

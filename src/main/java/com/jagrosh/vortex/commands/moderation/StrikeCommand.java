@@ -79,7 +79,7 @@ public class StrikeCommand extends ModeratorCommand
         
         // サーバーにいない相手はIDからユーザーを取得するので、先に応答を保留して別スレッドで進める
         event.deferReply().queue();
-        vortex.getThreadpool().execute(() -> 
+        runDeferred(event, () -> 
         {
             List<String> report = new ArrayList<>();
             for(long userId: userIds)

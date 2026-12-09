@@ -402,12 +402,23 @@ public class GuildSettingsDataManager extends DataManager
             return guild.getRoleById(modRole);
         }
         
+        /**
+         * @return ミュートに使うロール。設定されたロールが無ければ、「Muted」という名前のロールを使う。どちらも無ければnull
+         */
         public Role getMutedRole(Guild guild)
         {
-            Role rid = guild.getRoleById(muteRole);
-            if(rid!=null)
-                return rid;
+            Role configured = getConfiguredMutedRole(guild);
+            if(configured!=null)
+                return configured;
             return guild.getRoles().stream().filter(r -> r.getName().equalsIgnoreCase("Muted")).findFirst().orElse(null);
+        }
+        
+        /**
+         * @return ミュートロールとして設定されたロール。設定されていなければnull
+         */
+        public Role getConfiguredMutedRole(Guild guild)
+        {
+            return guild.getRoleById(muteRole);
         }
         
         public TextChannel getModLogChannel(Guild guild)

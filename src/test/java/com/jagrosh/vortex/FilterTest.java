@@ -18,6 +18,7 @@ package com.jagrosh.vortex;
 import com.jagrosh.vortex.automod.DeadlineCharSequence;
 import com.jagrosh.vortex.automod.Filter;
 import com.jagrosh.vortex.automod.Filter.Glob;
+import com.jagrosh.vortex.database.managers.FilterManager;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -86,5 +87,13 @@ public class FilterTest
         assertFalse(regex.test(text));
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
         assertTrue("took " + elapsedMillis + "ms", elapsedMillis < 5000);
+    }
+    
+    @Test
+    public void filterNamesInJapaneseAreKeptAsIdentifiers()
+    {
+        assertEquals("暴言", FilterManager.shortnameOf("暴言"));
+        assertEquals("badwords2", FilterManager.shortnameOf("Bad Words-2"));
+        assertEquals("", FilterManager.shortnameOf("'; --"));
     }
 }

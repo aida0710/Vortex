@@ -98,13 +98,4 @@ public record AutomodConfig(int inviteStrikes, int referralStrikes, int copypast
         return new AutomodConfig(inviteStrikes, referralStrikes, copypastaStrikes, everyoneStrikes, maxLines, maxMentions, maxRoleMentions,
                 duplicateStrikes, duplicateDeleteThreshold, duplicateStrikeThreshold, dehoistCharacter, raidJoins, raidSeconds, enabled);
     }
-    
-    /**
-     * @return 違反した人にストライクを与える検査が、1つでも有効ならtrue
-     */
-    public boolean givesStrikes()
-    {
-        return inviteStrikes > 0 || referralStrikes > 0 || copypastaStrikes > 0 || everyoneStrikes > 0 
-                || maxLines > 0 || maxMentions > 0 || maxRoleMentions > 0 || duplicateStrikes > 0;
-    }
 }

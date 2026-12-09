@@ -56,7 +56,7 @@ public class ReasonCommand extends ModeratorCommand
         int caseNumber = event.getOption(CASE_OPTION, LATEST_UNREASONED_CASE, OptionMapping::getAsInt);
         // モデレーションログの履歴を読むので、応答を保留して別スレッドで進める
         event.deferReply().queue();
-        vortex.getThreadpool().execute(() -> 
+        runDeferred(event, () -> 
         {
             int result = vortex.getModLogger().updateCase(event.getGuild(), caseNumber, reason);
             event.getHook().sendMessage(switch(result)

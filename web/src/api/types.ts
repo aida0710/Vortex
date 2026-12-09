@@ -57,6 +57,8 @@ export type GuildConfig = {
   filters: FilterDefinition[];
   ignores: IgnoreConfig;
   inviteWhitelist: string[];
+  /** ミュートロールが未設定のときに代わりに使われる「Muted」という名前のロール。無ければ null（タイムアウトを使う） */
+  mutedRoleFallbackName: string | null;
   canResolveLinks: boolean;
   raidMode: boolean;
 };

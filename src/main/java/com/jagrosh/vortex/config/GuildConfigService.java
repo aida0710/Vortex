@@ -20,6 +20,7 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.Filter;
 import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.database.managers.AutomodManager;
+import com.jagrosh.vortex.database.managers.FilterManager;
 import com.jagrosh.vortex.database.managers.GuildSettingsDataManager.GuildSettings;
 import com.jagrosh.vortex.database.managers.PunishmentManager;
 import com.jagrosh.vortex.utils.OtherUtil;
@@ -185,7 +186,11 @@ public class GuildConfigService
     
     public void setAutomod(Guild guild, AutomodConfig config)
     {
-        validate(guild, config);
+        validate(config);
+        // ストライクを与える検査は、処罰が1つも設定されていないと何も起きないので、新しく有効にはさせない。
+        // 既に有効な検査の値の変更・無効化と、ストライクを与えない設定の変更は、処罰が無くてもできる
+        if(enablesStrikeCheck(automod(guild), config) && !vortex.getDatabase().actions.hasPunishments(guild))
+            throw new InvalidSettingException("Automod checks cannot be enabled without first setting at least one punishment.");
         AutomodManager automod = vortex.getDatabase().automod;
         automod.setInviteStrikes(guild, config.inviteStrikes());
         automod.setRefStrikes(guild, config.referralStrikes());
@@ -200,7 +205,22 @@ public class GuildConfigService
         automod.setResolveUrls(guild, config.resolveLinks());
     }
     
-    private void validate(Guild guild, AutomodConfig config)
+    /**
+     * @return current では無効だった、ストライクを与える検査が、changed で有効になっていればtrue
+     */
+    private static boolean enablesStrikeCheck(AutomodConfig current, AutomodConfig changed)
+    {
+        return (current.inviteStrikes() == 0 && changed.inviteStrikes() > 0)
+                || (current.referralStrikes() == 0 && changed.referralStrikes() > 0)
+                || (current.copypastaStrikes() == 0 && changed.copypastaStrikes() > 0)
+                || (current.everyoneStrikes() == 0 && changed.everyoneStrikes() > 0)
+                || (current.maxLines() == 0 && changed.maxLines() > 0)
+                || (current.maxMentions() == 0 && changed.maxMentions() > 0)
+                || (current.maxRoleMentions() == 0 && changed.maxRoleMentions() > 0)
+                || (current.duplicateStrikes() == 0 && changed.duplicateStrikes() > 0);
+    }
+    
+    private void validate(AutomodConfig config)
     {
         requireRange("Invite strikes", config.inviteStrikes(), 0, AutomodManager.MAX_STRIKES);
         requireRange("Referral strikes", config.referralStrikes(), 0, AutomodManager.MAX_STRIKES);
@@ -233,9 +253,6 @@ public class GuildConfigService
         
         if(config.resolveLinks() && !vortex.getAutoMod().canResolveLinks())
             throw new InvalidSettingException("Link resolving is not set up on this bot (`url-resolver` in the configuration).");
-        // ストライクを与える検査は、処罰が1つも設定されていないと何も起きないので、有効にさせない
-        if(config.givesStrikes() && !vortex.getDatabase().actions.hasPunishments(guild))
-            throw new InvalidSettingException("Automod checks cannot be enabled without first setting at least one punishment.");
     }
     
     // ---- 処罰
@@ -274,8 +291,6 @@ public class GuildConfigService
             throw new InvalidSettingException("Each number of strikes can only have one punishment.");
         if(punishments.size() > PunishmentManager.MAX_SET)
             throw new InvalidSettingException("At most "+PunishmentManager.MAX_SET+" punishments can be set.");
-        if(punishments.isEmpty() && automod(guild).givesStrikes())
-            throw new InvalidSettingException("Please disable the automod checks before removing every punishment.");
         PunishmentManager actions = vortex.getDatabase().actions;
         actions.getAllPunishments(guild).stream()
                 .filter(existing -> !strikeCounts.contains(existing.numStrikes))
@@ -340,8 +355,19 @@ public class GuildConfigService
      */
     public void replaceFilters(Guild guild, List<FilterDefinition> definitions)
     {
-        // 1つでも書式が誤っていたら、何も変えない
-        definitions.forEach(GuildConfigService::parse);
+        // 既存を消してから入れ直すので、入れ直しが必ず成功することを、消す前に全部確かめる
+        if(definitions.size() > FilterManager.MAX_FILTERS)
+            throw new InvalidSettingException("At most "+FilterManager.MAX_FILTERS+" filters can be set.");
+        Set<String> shortnames = new HashSet<>();
+        for(FilterDefinition definition: definitions)
+        {
+            parse(definition);
+            String shortname = FilterManager.shortnameOf(definition.name());
+            if(shortname.isEmpty())
+                throw new InvalidSettingException("Filter name `"+definition.name()+"` must contain at least one letter or digit.");
+            if(!shortnames.add(shortname))
+                throw new InvalidSettingException("Two filters have the same name `"+definition.name()+"`.");
+        }
         Database db = vortex.getDatabase();
         db.filters.getFilters(guild).forEach(existing -> db.filters.deleteFilter(guild, existing.name));
         definitions.forEach(definition -> addFilter(guild, definition));

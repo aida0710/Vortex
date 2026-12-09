@@ -32,14 +32,16 @@ export function RolesPage() {
         </SettingRow>
         <SettingRow
           label="ミュートロール"
-          hint="ミュートした人に付けるロール。「なし」のときはDiscordのタイムアウトを使います（「Muted」という名前のロールがあれば、それを使います）"
+          hint="ミュートした人に付けるロール。選ばないときは、「Muted」という名前のロールがあればそれを使い、無ければDiscordのタイムアウトを使います"
         >
           <select
             aria-label="ミュートロール"
             value={draft.value.mutedRoleId ?? ''}
             onChange={(event) => draft.setValue({ ...draft.value, mutedRoleId: event.target.value || null })}
           >
-            <option value="">なし（タイムアウトを使う）</option>
+            <option value="">
+              {config.mutedRoleFallbackName ? `選ばない（「${config.mutedRoleFallbackName}」ロールを使う）` : '選ばない（タイムアウトを使う）'}
+            </option>
             {roleOptions}
           </select>
         </SettingRow>

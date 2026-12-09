@@ -87,12 +87,13 @@ public class GuildConfigApi
     public record IgnoreConfig(List<String> roleIds, List<String> channelIds) {}
     
     /**
+     * @param mutedRoleFallbackName ミュートロールが未設定のときに代わりに使う「Muted」という名前のロールの名前。無ければnull（タイムアウトを使う）
      * @param canResolveLinks リンクのリダイレクト先を調べる機能を、このBotで使えるならtrue
      * @param raidMode        いまレイドモード中ならtrue
      */
     public record GuildConfig(GuildSummary guild, List<ChannelOption> channels, List<RoleOption> roles,
             GeneralConfig general, AutomodConfig automod, List<PunishmentConfig> punishments, List<FilterDefinition> filters,
-            IgnoreConfig ignores, List<String> inviteWhitelist, boolean canResolveLinks, boolean raidMode) {}
+            IgnoreConfig ignores, List<String> inviteWhitelist, String mutedRoleFallbackName, boolean canResolveLinks, boolean raidMode) {}
     
     /**
      * @return その利用者が設定を変更できるサーバー（Botが入っていて、利用者が「サーバー管理」の権限を持つ）
@@ -128,7 +129,11 @@ public class GuildConfigApi
         return member != null && member.hasPermission(Permission.MANAGE_SERVER);
     }
     
-    public GuildConfig read(Guild guild)
+    /**
+     * @param viewer 設定を見ている利用者。チャンネルの一覧は、この人が見られるチャンネルに絞る
+     *               （「サーバー管理」の権限だけでは、非公開チャンネルは見えない）
+     */
+    public GuildConfig read(Guild guild, Member viewer)
     {
         GuildSettings settings = vortex.getDatabase().settings.getSettings(guild);
         Map<String,String> logChannels = new LinkedHashMap<>();
@@ -139,11 +144,13 @@ public class GuildConfigApi
                 logChannels.put(type.key, channel.getId());
         }
         Role moderatorRole = settings.getModeratorRole(guild);
-        Role mutedRole = settings.getMutedRole(guild);
+        Role mutedRole = settings.getConfiguredMutedRole(guild);
+        Role mutedRoleInUse = settings.getMutedRole(guild);
         GeneralConfig general = new GeneralConfig(moderatorRole == null ? null : moderatorRole.getId(), 
                 mutedRole == null ? null : mutedRole.getId(), settings.getTimezone().getId(), logChannels);
         
         List<ChannelOption> channels = guild.getChannels().stream()
+                .filter(channel -> viewer.hasPermission(channel, Permission.VIEW_CHANNEL))
                 .map(channel -> new ChannelOption(channel.getId(), channel.getName(), channel.getType().name(), 
                         channel instanceof TextChannel text && guild.getSelfMember().hasPermission(text, GuildConfigService.LOG_CHANNEL_PERMISSIONS)))
                 .collect(Collectors.toList());
@@ -160,6 +167,7 @@ public class GuildConfigApi
                 config.ignoredChannels(guild).stream().map(GuildChannel::getId).collect(Collectors.toList()));
         return new GuildConfig(summarize(guild), channels, roles, general, config.automod(guild), punishments, config.filters(guild), ignores,
                 config.inviteWhitelist(guild).stream().map(String::valueOf).collect(Collectors.toList()),
+                mutedRole == null && mutedRoleInUse != null ? mutedRoleInUse.getName() : null,
                 vortex.getAutoMod().canResolveLinks(), settings.isInRaidMode());
     }
     

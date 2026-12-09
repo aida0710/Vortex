@@ -36,7 +36,7 @@ import org.json.JSONObject;
  */
 public class FilterManager extends DataManager
 {
-    private final static int MAX_FILTERS = 15;
+    public final static int MAX_FILTERS = 15;
     private final static String SETTINGS_TITLE = "\uD83D\uDEAF Filters"; // 🚯
     
     public final static SQLColumn<Long> GUILD_ID = new LongColumn("GUILD_ID",false,0L);
@@ -173,8 +173,12 @@ public class FilterManager extends DataManager
         cache.pull(guildId);
     }
     
-    private String shortnameOf(String name)
+    /**
+     * @return フィルターを見分けるための名前。文字と数字だけを残して小文字にしたもの（記号や空白の違いは同じ名前として扱う）。
+     *         SQLに埋め込むので、引用符などの記号を残さないこと
+     */
+    public static String shortnameOf(String name)
     {
-        return name.toLowerCase().replaceAll("[^a-z0-9]", "");
+        return name.toLowerCase().replaceAll("[^\\p{L}\\p{N}]", "");
     }
 }

@@ -29,7 +29,7 @@ export function OverviewPage() {
       <PageHeader title="概要" lead={`${config.guild.name} の設定の状態です。`} />
       {config.punishments.length === 0 && (
         <div className="callout">
-          処罰が1つも設定されていません。ストライクが貯まっても何も起きないため、AutoModの検査は有効にできません。
+          処罰が1つも設定されていません。ストライクが貯まっても何も起きないため、AutoModの検査を新しく有効にはできません。
           <Link to="punishments">処罰を設定する</Link>
         </div>
       )}

@@ -75,7 +75,7 @@ export function AutomodPage() {
         lead="違反した投稿は削除され、投稿者にストライクが付きます。ストライクが貯まったときの処罰は「処罰」で設定します。"
       />
       {!hasPunishments && (
-        <div className="callout">処罰が1つも設定されていないため、ストライクを与える検査は有効にできません。</div>
+        <div className="callout">処罰が1つも設定されていないため、ストライクを与える検査を新しく有効にはできません。</div>
       )}
       <Card title="リンク" description="ほかのサーバーへの招待と、リファラル・詐欺サイトのリンク。">
         {strikeRow('inviteStrikes', '招待リンク', '「招待の許可」に入れたサーバーへの招待は対象外')}
