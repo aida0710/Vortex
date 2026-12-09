@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ApiError } from '../api/client';
 import type { GuildConfig } from '../api/types';
 import { useGuildConfig } from './GuildConfigContext';
 
@@ -10,8 +9,8 @@ export type Draft<T> = {
   /** 保存済みの値と違っていれば true */
   isDirty: boolean;
   isSaving: boolean;
-  /** 直前の保存が断られた理由。無ければ null */
-  error: string | null;
+  /** 直前の保存の失敗（ApiError など）。失敗していなければ null */
+  error: unknown;
   /** 直前の保存が成功していれば true（次に編集するまで） */
   isSaved: boolean;
   save: () => void;
@@ -29,7 +28,7 @@ export function useDraft<T>(saved: T, send: (value: T) => Promise<GuildConfig>):
   const { replaceConfig } = useGuildConfig();
   const [value, setDraftValue] = useState(saved);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSaved, setIsSaved] = useState(false);
   const savedJson = JSON.stringify(saved);
 
@@ -56,7 +55,7 @@ export function useDraft<T>(saved: T, send: (value: T) => Promise<GuildConfig>):
           replaceConfig(config);
           setIsSaved(true);
         })
-        .catch((failure: unknown) => setError(failure instanceof ApiError ? failure.message : String(failure)))
+        .catch((failure: unknown) => setError(failure))
         .finally(() => setIsSaving(false));
     },
     reset: () => {

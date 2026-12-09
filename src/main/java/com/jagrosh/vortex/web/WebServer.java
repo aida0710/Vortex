@@ -106,7 +106,7 @@ public class WebServer
                     save(context, guild -> api.writeInviteWhitelist(guild, Arrays.asList(context.bodyAsClass(String[].class)))));
             
             javalin.routes.exception(InvalidSettingException.class, (invalid, context) -> 
-                    context.status(422).json(Map.of("error", invalid.getMessage())));
+                    context.status(422).json(Map.of("error", invalid.getMessage(), "code", invalid.getCode() == null ? "" : invalid.getCode())));
         }).start(config.port());
         LOG.info("Web settings page is served on port " + config.port() + " (public URL: " + config.publicUrl() + ")");
     }

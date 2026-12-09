@@ -5,9 +5,11 @@ import type { GuildConfig, User } from '../api/types';
 import { GuildConfigContext } from '../config/GuildConfigContext';
 import { GuildIcon } from '../ui/GuildIcon';
 import { SiteHeader } from '../ui/SiteHeader';
+import { useI18n } from '../i18n/I18nContext';
 
 /** サーバー1つ分の設定画面の枠。設定を読み込み、左のメニューと各ページを表示する */
 export function GuildLayout({ user }: { user: User }) {
+  const { t } = useI18n();
   const { guildId } = useParams();
   const location = useLocation();
   const [config, setConfig] = useState<GuildConfig | null>(null);
@@ -27,11 +29,11 @@ export function GuildLayout({ user }: { user: User }) {
 
   const menuButton = (
     <button type="button" className="button quiet menu-button" onClick={() => setIsMenuOpen((open) => !open)}>
-      メニュー
+      {t.common.menu}
     </button>
   );
   const guildSwitch = config && (
-    <Link to="/" className="guild-switch" title="サーバーを選び直す">
+    <Link to="/" className="guild-switch" title={t.common.switchGuild}>
       <GuildIcon guild={config.guild} />
       <span className="guild-switch-name">{config.guild.name}</span>
     </Link>
@@ -43,25 +45,25 @@ export function GuildLayout({ user }: { user: User }) {
       <div className="layout">
         <nav className={isMenuOpen ? 'side-nav open' : 'side-nav'}>
           <NavLink to="." end>
-            概要
+            {t.nav.overview}
           </NavLink>
-          <div className="side-nav-group">記録</div>
-          <NavLink to="logs">ログ</NavLink>
-          <div className="side-nav-group">モデレーション</div>
-          <NavLink to="roles">ロール</NavLink>
+          <div className="side-nav-group">{t.nav.groupRecords}</div>
+          <NavLink to="logs">{t.nav.logs}</NavLink>
+          <div className="side-nav-group">{t.nav.groupModeration}</div>
+          <NavLink to="roles">{t.nav.roles}</NavLink>
           <NavLink to="punishments">
-            処罰 {config && <span className="badge">{config.punishments.length}</span>}
+            {t.nav.punishments} {config && <span className="badge">{config.punishments.length}</span>}
           </NavLink>
-          <div className="side-nav-group">AutoMod</div>
-          <NavLink to="automod">検査</NavLink>
+          <div className="side-nav-group">{t.nav.groupAutomod}</div>
+          <NavLink to="automod">{t.nav.automod}</NavLink>
           <NavLink to="filters">
-            フィルター {config && <span className="badge">{config.filters.length}</span>}
+            {t.nav.filters} {config && <span className="badge">{config.filters.length}</span>}
           </NavLink>
-          <NavLink to="ignores">対象外</NavLink>
-          <NavLink to="invite-whitelist">招待の許可</NavLink>
+          <NavLink to="ignores">{t.nav.ignores}</NavLink>
+          <NavLink to="invite-whitelist">{t.nav.inviteWhitelist}</NavLink>
         </nav>
         <main className="content">
-          {error && <div className="callout error">設定を取得できませんでした: {error}</div>}
+          {error && <div className="callout error">{t.nav.loadFailed(error)}</div>}
           {config && (
             <GuildConfigContext.Provider value={{ config, replaceConfig: setConfig }}>
               <Outlet />

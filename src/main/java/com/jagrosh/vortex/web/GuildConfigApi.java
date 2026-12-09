@@ -183,7 +183,7 @@ public class GuildConfigApi
             String channelId = requested.get(type.key);
             TextChannel channel = channelId == null || channelId.isEmpty() ? null : guild.getTextChannelById(channelId);
             if(channelId != null && !channelId.isEmpty() && channel == null)
-                throw new InvalidSettingException("The channel for "+type.title+" could not be found.");
+                throw new InvalidSettingException("entityMissing", "The channel for "+type.title+" could not be found.");
             logChannels.put(type, channel);
         }
         
@@ -228,7 +228,7 @@ public class GuildConfigApi
             }
             catch(NumberFormatException notAnId)
             {
-                throw new InvalidSettingException("`"+guildId+"` is not a valid server ID.");
+                throw new InvalidSettingException("invalidServerId", "`"+guildId+"` is not a valid server ID.");
             }
         }
         config.replaceInviteWhitelist(guild, parsed);
@@ -249,7 +249,7 @@ public class GuildConfigApi
     private static <T> T requireFound(T entity, String kind)
     {
         if(entity == null)
-            throw new InvalidSettingException("A selected "+kind+" no longer exists. Please reload the page.");
+            throw new InvalidSettingException("entityMissing", "A selected "+kind+" no longer exists. Please reload the page.");
         return entity;
     }
     

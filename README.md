@@ -65,6 +65,8 @@ DISCORD_CLIENT_SECRET=Client Secret
 
 BotのHTTPサーバーは8080番で待ち受けます。HTTPSの終端は、手前に置くリバースプロキシ（nginxなど）で行ってください。`compose.yaml`は8080番を`127.0.0.1`にだけ開きます。
 
+画面は日本語と英語に対応しています。既定は日本語で、ヘッダーから切り替えられます。文言は`web/src/i18n/`にあります。
+
 画面のソースは`web/`にあります（React + Vite + TypeScript）。Dockerを使わない場合は、`web/`で`npm ci && npm run build`を実行し、できた`web/dist`があるディレクトリでBotを起動します。開発中は`npm run dev`で、APIを`localhost:8080`のBotへ中継します。
 
 ## 招待

@@ -16,12 +16,35 @@
 package com.jagrosh.vortex.config;
 
 /**
- * 設定の値が受け付けられないとき。メッセージは利用者にそのまま見せる文。
+ * 設定の値が受け付けられないとき。メッセージは利用者にそのまま見せる英語の文。
+ * Webの設定画面は、理由の種類（code）から自分の言語の文を出す。
  */
 public class InvalidSettingException extends RuntimeException
 {
+    private final String code;
+    
+    /**
+     * スラッシュコマンドの中だけで起きる理由に使う（Webの設定画面には届かない）。
+     */
     public InvalidSettingException(String message)
     {
+        this(null, message);
+    }
+    
+    /**
+     * @param code 理由の種類。Webの設定画面の文言の一覧（web/src/i18n の errors）のキーと対応する
+     */
+    public InvalidSettingException(String code, String message)
+    {
         super(message);
+        this.code = code;
+    }
+    
+    /**
+     * @return 理由の種類。付けていなければnull
+     */
+    public String getCode()
+    {
+        return code;
     }
 }

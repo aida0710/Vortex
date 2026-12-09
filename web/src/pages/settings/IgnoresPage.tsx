@@ -4,6 +4,7 @@ import { useDraft } from '../../config/useDraft';
 import { Card } from '../../ui/Card';
 import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
+import { useI18n } from '../../i18n/I18nContext';
 
 // メッセージを持たないので、対象外に選ぶ意味が無いチャンネルの種類
 const CHANNEL_TYPES_WITHOUT_MESSAGES = ['CATEGORY'];
@@ -15,17 +16,15 @@ function toggled(ids: string[], id: string, include: boolean): string[] {
 
 export function IgnoresPage() {
   const { config } = useGuildConfig();
+  const { t } = useI18n();
   const draft = useDraft(config.ignores, (ignores) => saveIgnores(config.guild.id, ignores));
   const ignores = draft.value;
   const channels = config.channels.filter((channel) => !CHANNEL_TYPES_WITHOUT_MESSAGES.includes(channel.type));
 
   return (
     <>
-      <PageHeader title="対象外" lead="AutoModの検査をしないロールとチャンネルです。" />
-      <Card
-        title="ロール"
-        description="チェックしたロールの人の投稿は検査しません。管理者・サーバー管理・BAN・キック・メッセージ管理の権限を持つ人と、Botより上のロールの人は、ここで選ばなくても対象外です。"
-      >
+      <PageHeader title={t.ignores.title} lead={t.ignores.lead} />
+      <Card title={t.ignores.roles} description={t.ignores.rolesDescription}>
         <div className="check-list">
           {config.roles.map((role) => (
             <label key={role.id}>
@@ -39,7 +38,7 @@ export function IgnoresPage() {
           ))}
         </div>
       </Card>
-      <Card title="チャンネル" description="チェックしたチャンネルの投稿は検査しません。その中のスレッドとフォーラムの投稿も対象外になります。">
+      <Card title={t.ignores.channels} description={t.ignores.channelsDescription}>
         <div className="check-list">
           {channels.map((channel) => (
             <label key={channel.id}>

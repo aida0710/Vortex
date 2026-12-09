@@ -6,6 +6,7 @@ import { Card } from '../../ui/Card';
 import { NumberField } from '../../ui/NumberField';
 import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
+import { useI18n } from '../../i18n/I18nContext';
 
 // サーバー側の上限（Filter.MAX_NAME_LENGTH、MAX_CONTENT_LENGTH、MAX_STRIKES）
 const MAX_NAME_LENGTH = 32;
@@ -14,6 +15,7 @@ const MAX_STRIKES = 100;
 
 export function FiltersPage() {
   const { config } = useGuildConfig();
+  const { t } = useI18n();
   const draft = useDraft(config.filters, (filters) => saveFilters(config.guild.id, filters));
   const filters = draft.value;
 
@@ -23,16 +25,16 @@ export function FiltersPage() {
 
   return (
     <>
-      <PageHeader title="フィルター" lead="禁止する語句です。一致した投稿は削除され、投稿者にストライクが付きます。" />
-      <Card description={'語句は空白で区切ります。"引用符"で囲むと完全一致、`バッククォート`で囲むと正規表現、* はワイルドカード（例: ばか*）です。'}>
+      <PageHeader title={t.filters.title} lead={t.filters.lead} />
+      <Card description={t.filters.description}>
         {filters.length > 0 && (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>名前</th>
-                  <th style={{ width: '50%' }}>語句</th>
-                  <th>ストライク</th>
+                  <th>{t.filters.name}</th>
+                  <th style={{ width: '50%' }}>{t.filters.words}</th>
+                  <th>{t.filters.strikes}</th>
                   <th />
                 </tr>
               </thead>
@@ -43,7 +45,7 @@ export function FiltersPage() {
                       <input
                         type="text"
                         className="short"
-                        aria-label="フィルターの名前"
+                        aria-label={t.filters.nameLabel}
                         maxLength={MAX_NAME_LENGTH}
                         value={filter.name}
                         onChange={(event) => update(index, { name: event.target.value })}
@@ -53,7 +55,7 @@ export function FiltersPage() {
                       <input
                         type="text"
                         className="wide"
-                        aria-label="禁止する語句"
+                        aria-label={t.filters.wordsLabel}
                         maxLength={MAX_CONTENT_LENGTH}
                         value={filter.content}
                         onChange={(event) => update(index, { content: event.target.value })}
@@ -61,7 +63,7 @@ export function FiltersPage() {
                     </td>
                     <td>
                       <NumberField
-                        label="ストライク"
+                        label={t.filters.strikes}
                         value={filter.strikes}
                         min={0}
                         max={MAX_STRIKES}
@@ -70,7 +72,7 @@ export function FiltersPage() {
                     </td>
                     <td>
                       <button type="button" className="button danger" onClick={() => draft.setValue(filters.filter((_, i) => i !== index))}>
-                        削除
+                        {t.common.delete}
                       </button>
                     </td>
                   </tr>
@@ -81,7 +83,7 @@ export function FiltersPage() {
         )}
         <div style={{ marginTop: 12 }}>
           <button type="button" className="button" onClick={() => draft.setValue([...filters, { name: '', strikes: 1, content: '' }])}>
-            ＋ フィルターを足す
+            {t.filters.add}
           </button>
         </div>
       </Card>

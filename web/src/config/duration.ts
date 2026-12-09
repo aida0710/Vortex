@@ -1,13 +1,15 @@
+import type { Catalog } from '../i18n/ja';
+
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 /** @returns 「10分」「2時間」「1日 12時間」のような表示。0分は「無期限」 */
-export function formatMinutes(minutes: number): string {
-  if (minutes <= 0) return '無期限';
+export function formatMinutes(minutes: number, labels: Catalog['duration']): string {
+  if (minutes <= 0) return labels.permanent;
   const days = Math.floor(minutes / MINUTES_PER_DAY);
   const hours = Math.floor((minutes % MINUTES_PER_DAY) / MINUTES_PER_HOUR);
   const rest = minutes % MINUTES_PER_HOUR;
-  return [days && `${days}日`, hours && `${hours}時間`, rest && `${rest}分`].filter(Boolean).join(' ');
+  return [days && labels.days(days), hours && labels.hours(hours), rest && labels.minutes(rest)].filter(Boolean).join(' ');
 }
 
 /**

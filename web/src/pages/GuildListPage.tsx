@@ -5,8 +5,10 @@ import type { GuildSummary, User } from '../api/types';
 import { GuildIcon } from '../ui/GuildIcon';
 import { PageHeader } from '../ui/PageHeader';
 import { SiteHeader } from '../ui/SiteHeader';
+import { useI18n } from '../i18n/I18nContext';
 
 export function GuildListPage({ user }: { user: User }) {
+  const { t } = useI18n();
   const [guilds, setGuilds] = useState<GuildSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,12 +22,10 @@ export function GuildListPage({ user }: { user: User }) {
     <>
       <SiteHeader user={user} />
       <div className="page">
-        <PageHeader title="サーバーを選ぶ" lead="Vortexが入っていて、あなたが「サーバー管理」の権限を持つサーバーです。" />
-        {error && <div className="callout error">サーバーの一覧を取得できませんでした: {error}</div>}
+        <PageHeader title={t.guildList.title} lead={t.guildList.lead} />
+        {error && <div className="callout error">{t.guildList.loadFailed(error)}</div>}
         {guilds?.length === 0 && (
-          <div className="callout">
-            設定できるサーバーがありません。Vortexをサーバーに招待し、「サーバー管理」の権限を持つアカウントでログインしてください。
-          </div>
+          <div className="callout">{t.guildList.empty}</div>
         )}
         <div className="guild-grid">
           {guilds?.map((guild) => (
@@ -33,7 +33,7 @@ export function GuildListPage({ user }: { user: User }) {
               <GuildIcon guild={guild} large />
               <div>
                 <div className="guild-name">{guild.name}</div>
-                <div className="guild-meta">{guild.memberCount}人</div>
+                <div className="guild-meta">{t.guildList.members(guild.memberCount)}</div>
               </div>
             </Link>
           ))}

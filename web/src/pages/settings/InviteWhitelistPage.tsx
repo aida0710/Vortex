@@ -5,12 +5,14 @@ import { useDraft } from '../../config/useDraft';
 import { Card } from '../../ui/Card';
 import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
+import { useI18n } from '../../i18n/I18nContext';
 
 // DiscordのID（17〜20桁の数字）
 const SERVER_ID_PATTERN = /^\d{17,20}$/;
 
 export function InviteWhitelistPage() {
   const { config } = useGuildConfig();
+  const { t } = useI18n();
   const draft = useDraft(config.inviteWhitelist, (guildIds) => saveInviteWhitelist(config.guild.id, guildIds));
   const [newServerId, setNewServerId] = useState('');
   const trimmedId = newServerId.trim();
@@ -23,8 +25,8 @@ export function InviteWhitelistPage() {
 
   return (
     <>
-      <PageHeader title="招待の許可" lead="ここに入れたサーバーへの招待リンクは、AutoModの「招待リンク」の検査の対象外になります。" />
-      <Card description="このサーバー自身への招待は、入れなくても対象外です。サーバーIDは、Discordの開発者モードを有効にして、サーバー名を右クリックするとコピーできます。">
+      <PageHeader title={t.inviteWhitelist.title} lead={t.inviteWhitelist.lead} />
+      <Card description={t.inviteWhitelist.description}>
         {draft.value.length > 0 && (
           <div className="tag-list">
             {draft.value.map((serverId) => (
@@ -33,7 +35,7 @@ export function InviteWhitelistPage() {
                 <button
                   type="button"
                   className="button quiet danger"
-                  aria-label={`${serverId} を外す`}
+                  aria-label={t.inviteWhitelist.remove(serverId)}
                   onClick={() => draft.setValue(draft.value.filter((existing) => existing !== serverId))}
                 >
                   ×
@@ -51,14 +53,14 @@ export function InviteWhitelistPage() {
         >
           <input
             type="text"
-            aria-label="許可するサーバーのID"
-            placeholder="サーバーID"
+            aria-label={t.inviteWhitelist.serverIdLabel}
+            placeholder={t.inviteWhitelist.serverIdPlaceholder}
             inputMode="numeric"
             value={newServerId}
             onChange={(event) => setNewServerId(event.target.value)}
           />
           <button type="submit" className="button" disabled={!canAdd}>
-            追加
+            {t.common.add}
           </button>
         </form>
       </Card>

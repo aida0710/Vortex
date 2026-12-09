@@ -8,6 +8,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
 import { SettingRow } from '../../ui/SettingRow';
 import { Switch } from '../../ui/Switch';
+import { useI18n } from '../../i18n/I18nContext';
 
 // サーバー側の範囲（AutomodManager、GuildConfigService）
 const MAX_STRIKES = 100;
@@ -44,6 +45,8 @@ type StrikeKey = 'inviteStrikes' | 'referralStrikes' | 'copypastaStrikes' | 'eve
 
 export function AutomodPage() {
   const { config } = useGuildConfig();
+  const { t } = useI18n();
+  const a = t.automod;
   const draft = useDraft(config.automod, (automod) => saveAutomod(config.guild.id, automod));
   const automod = draft.value;
   const change = (changed: Partial<AutomodConfig>) => draft.setValue({ ...automod, ...changed });
@@ -52,14 +55,14 @@ export function AutomodPage() {
   const strikeRow = (key: StrikeKey, label: string, hint?: string) => (
     <SettingRow label={label} hint={hint}>
       <NumberField
-        label={`${label}のストライク`}
+        label={a.strikesOf(label)}
         value={automod[key]}
         min={1}
         max={MAX_STRIKES}
         disabled={automod[key] === 0}
         onChange={(strikes) => change({ [key]: strikes })}
       />
-      <span className="setting-hint">ストライク</span>
+      <span className="setting-hint">{t.common.strikes}</span>
       <Switch label={label} checked={automod[key] > 0} onChange={(on) => change({ [key]: on ? DEFAULTS[key] : 0 })} />
     </SettingRow>
   );
@@ -70,53 +73,48 @@ export function AutomodPage() {
 
   return (
     <>
-      <PageHeader
-        title="AutoModの検査"
-        lead="違反した投稿は削除され、投稿者にストライクが付きます。ストライクが貯まったときの処罰は「処罰」で設定します。"
-      />
-      {!hasPunishments && (
-        <div className="callout">処罰が1つも設定されていないため、ストライクを与える検査を新しく有効にはできません。</div>
-      )}
-      <Card title="リンク" description="ほかのサーバーへの招待と、リファラル・詐欺サイトのリンク。">
-        {strikeRow('inviteStrikes', '招待リンク', '「招待の許可」に入れたサーバーへの招待は対象外')}
-        {strikeRow('referralStrikes', 'リファラル・詐欺リンク')}
+      <PageHeader title={a.title} lead={a.lead} />
+      {!hasPunishments && <div className="callout">{a.noPunishments}</div>}
+      <Card title={a.links} description={a.linksDescription}>
+        {strikeRow('inviteStrikes', a.invites, a.invitesHint)}
+        {strikeRow('referralStrikes', a.referrals)}
         {config.canResolveLinks && (
-          <SettingRow label="短縮URLの転送先も調べる" hint="リンクをたどって、転送先が招待やリファラルでないかを確かめます">
-            <Switch label="短縮URLの転送先も調べる" checked={automod.resolveLinks} onChange={(resolveLinks) => change({ resolveLinks })} />
+          <SettingRow label={a.resolveLinks} hint={a.resolveLinksHint}>
+            <Switch label={a.resolveLinks} checked={automod.resolveLinks} onChange={(resolveLinks) => change({ resolveLinks })} />
           </SettingRow>
         )}
       </Card>
-      <Card title="スパム" description="連投、長すぎる投稿、メンションの乱用。">
-        <SettingRow label="同じ内容の連投" hint="何回目から削除し、何回目からストライクを与えるか">
+      <Card title={a.spam} description={a.spamDescription}>
+        <SettingRow label={a.duplicates} hint={a.duplicatesHint}>
           <NumberField
-            label="削除を始める回数"
+            label={a.duplicateDeleteThreshold}
             value={automod.duplicateDeleteThreshold}
             min={1}
             max={MAX_DUPLICATE_THRESHOLD}
             disabled={!duplicatesOn}
             onChange={(duplicateDeleteThreshold) => change({ duplicateDeleteThreshold })}
           />
-          <span className="setting-hint">回目から削除</span>
+          <span className="setting-hint">{a.duplicateDeleteSuffix}</span>
           <NumberField
-            label="ストライクを始める回数"
+            label={a.duplicateStrikeThreshold}
             value={automod.duplicateStrikeThreshold}
             min={1}
             max={MAX_DUPLICATE_THRESHOLD}
             disabled={!duplicatesOn}
             onChange={(duplicateStrikeThreshold) => change({ duplicateStrikeThreshold })}
           />
-          <span className="setting-hint">回目から</span>
+          <span className="setting-hint">{a.duplicateStrikeSuffix}</span>
           <NumberField
-            label="連投1回あたりのストライク"
+            label={a.duplicateStrikes}
             value={automod.duplicateStrikes}
             min={1}
             max={MAX_STRIKES}
             disabled={!duplicatesOn}
             onChange={(duplicateStrikes) => change({ duplicateStrikes })}
           />
-          <span className="setting-hint">ストライク</span>
+          <span className="setting-hint">{t.common.strikes}</span>
           <Switch
-            label="同じ内容の連投"
+            label={a.duplicates}
             checked={duplicatesOn}
             onChange={(on) =>
               change(
@@ -131,31 +129,31 @@ export function AutomodPage() {
             }
           />
         </SettingRow>
-        <SettingRow label="行数の上限" hint="超えた行数に応じてストライクが付きます">
+        <SettingRow label={a.maxLines} hint={a.maxLinesHint}>
           <NumberField
-            label="行数の上限"
+            label={a.maxLines}
             value={automod.maxLines}
             min={1}
             max={MAX_LINES_LIMIT}
             disabled={automod.maxLines === 0}
             onChange={(maxLines) => change({ maxLines })}
           />
-          <span className="setting-hint">行</span>
-          <Switch label="行数の上限" checked={automod.maxLines > 0} onChange={(on) => change({ maxLines: on ? DEFAULTS.maxLines : 0 })} />
+          <span className="setting-hint">{a.lines}</span>
+          <Switch label={a.maxLines} checked={automod.maxLines > 0} onChange={(on) => change({ maxLines: on ? DEFAULTS.maxLines : 0 })} />
         </SettingRow>
-        <SettingRow label="メンションの上限" hint="1つの投稿でメンションできる数。超えた数だけストライクが付きます">
-          <span className="setting-hint">ユーザー</span>
+        <SettingRow label={a.maxMentions} hint={a.maxMentionsHint}>
+          <span className="setting-hint">{a.users}</span>
           <NumberField
-            label="ユーザーのメンションの上限"
+            label={a.maxUserMentions}
             value={automod.maxMentions}
             min={MENTION_MINIMUM}
             max={MAX_MENTIONS}
             disabled={!mentionsOn}
             onChange={(maxMentions) => change({ maxMentions })}
           />
-          <span className="setting-hint">ロール</span>
+          <span className="setting-hint">{a.roles}</span>
           <NumberField
-            label="ロールのメンションの上限"
+            label={a.maxRoleMentions}
             value={automod.maxRoleMentions}
             min={ROLE_MENTION_MINIMUM}
             max={MAX_MENTIONS}
@@ -163,45 +161,45 @@ export function AutomodPage() {
             onChange={(maxRoleMentions) => change({ maxRoleMentions })}
           />
           <Switch
-            label="メンションの上限"
+            label={a.maxMentions}
             checked={mentionsOn}
             onChange={(on) =>
               change(on ? { maxMentions: DEFAULTS.maxMentions, maxRoleMentions: DEFAULTS.maxRoleMentions } : { maxMentions: 0, maxRoleMentions: 0 })
             }
           />
         </SettingRow>
-        {strikeRow('everyoneStrikes', '@everyone・@here の試み', '権限の無い人が全員へのメンションを書いたとき')}
-        {strikeRow('copypastaStrikes', '既知のコピペ')}
+        {strikeRow('everyoneStrikes', a.everyone, a.everyoneHint)}
+        {strikeRow('copypastaStrikes', a.copypastas)}
       </Card>
-      <Card title="参加と名前">
-        <SettingRow label="自動レイドモード" hint="短時間に参加が集中したら、新しく参加した人を自動でキックします">
+      <Card title={a.joinsAndNames}>
+        <SettingRow label={a.autoRaid} hint={a.autoRaidHint}>
           <NumberField
-            label="参加の数"
+            label={a.raidJoins}
             value={automod.raidJoins}
             min={MIN_RAID_JOINS}
             max={MAX_RAID_JOINS}
             disabled={!raidOn}
             onChange={(raidJoins) => change({ raidJoins })}
           />
-          <span className="setting-hint">人 /</span>
+          <span className="setting-hint">{a.raidJoinsSuffix}</span>
           <NumberField
-            label="秒数"
+            label={a.raidSeconds}
             value={automod.raidSeconds}
             min={MIN_RAID_SECONDS}
             max={MAX_RAID_SECONDS}
             disabled={!raidOn}
             onChange={(raidSeconds) => change({ raidSeconds })}
           />
-          <span className="setting-hint">秒</span>
+          <span className="setting-hint">{a.raidSecondsSuffix}</span>
           <Switch
-            label="自動レイドモード"
+            label={a.autoRaid}
             checked={raidOn}
             onChange={(on) => change(on ? { raidJoins: DEFAULTS.raidJoins, raidSeconds: DEFAULTS.raidSeconds } : { raidJoins: 0, raidSeconds: 0 })}
           />
         </SettingRow>
-        <SettingRow label="記号で始まる名前を直す" hint="メンバー一覧の先頭に出るための記号を、似た文字に置き換えます。選んだ記号以下の文字で始まる名前が対象です">
+        <SettingRow label={a.dehoist} hint={a.dehoistHint}>
           <select
-            aria-label="対象にする記号"
+            aria-label={a.dehoistCharacter}
             value={automod.dehoistCharacter}
             disabled={automod.dehoistCharacter === ''}
             onChange={(event) => change({ dehoistCharacter: event.target.value })}
@@ -215,7 +213,7 @@ export function AutomodPage() {
             ))}
           </select>
           <Switch
-            label="記号で始まる名前を直す"
+            label={a.dehoist}
             checked={automod.dehoistCharacter !== ''}
             onChange={(on) => change({ dehoistCharacter: on ? DEFAULTS.dehoistCharacter : '' })}
           />

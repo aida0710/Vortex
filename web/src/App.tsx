@@ -12,9 +12,11 @@ import { PunishmentsPage } from './pages/settings/PunishmentsPage';
 import { RolesPage } from './pages/settings/RolesPage';
 import { useSessionUser } from './session/useSessionUser';
 import { SiteHeader } from './ui/SiteHeader';
+import { useI18n } from './i18n/I18nContext';
 
 export function App() {
   const session = useSessionUser();
+  const { t } = useI18n();
 
   if (session.status === 'loading') return null;
   if (session.status === 'error') {
@@ -22,7 +24,7 @@ export function App() {
       <>
         <SiteHeader />
         <div className="page narrow">
-          <div className="callout error">サーバーに接続できませんでした: {session.message}</div>
+          <div className="callout error">{t.common.connectionFailed(session.message)}</div>
         </div>
       </>
     );

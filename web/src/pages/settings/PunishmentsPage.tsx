@@ -2,12 +2,13 @@ import { savePunishments } from '../../api/client';
 import { PUNISHMENT_ACTIONS, type Punishment, type PunishmentAction } from '../../api/types';
 import { minutesToInput, parseMinutes } from '../../config/duration';
 import { useGuildConfig } from '../../config/GuildConfigContext';
-import { PUNISHMENT_ACTION_LABELS, isTimedAction } from '../../config/labels';
+import { isTimedAction } from '../../config/punishmentAction';
 import { useDraft } from '../../config/useDraft';
 import { Card } from '../../ui/Card';
 import { NumberField } from '../../ui/NumberField';
 import { PageHeader } from '../../ui/PageHeader';
 import { SaveBar } from '../../ui/SaveBar';
+import { useI18n } from '../../i18n/I18nContext';
 
 // サーバー側の上限（PunishmentManager.MAX_STRIKES、MAX_SET）
 const MAX_STRIKES = 100;
@@ -15,6 +16,7 @@ const MAX_PUNISHMENTS = 20;
 
 export function PunishmentsPage() {
   const { config } = useGuildConfig();
+  const { t } = useI18n();
   const draft = useDraft(config.punishments, (punishments) => savePunishments(config.guild.id, punishments));
   const punishments = draft.value;
 
@@ -29,18 +31,18 @@ export function PunishmentsPage() {
 
   return (
     <>
-      <PageHeader title="処罰" lead="ストライクが何回貯まったら、どの処罰をするかを決めます。" />
+      <PageHeader title={t.punishments.title} lead={t.punishments.lead} />
       <Card>
         {punishments.length === 0 ? (
-          <p className="card-description">処罰はまだありません。処罰が無い間は、AutoModの検査を有効にできません。</p>
+          <p className="card-description">{t.punishments.empty}</p>
         ) : (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>ストライク</th>
-                  <th>処罰</th>
-                  <th>期間</th>
+                  <th>{t.punishments.strikes}</th>
+                  <th>{t.punishments.action}</th>
+                  <th>{t.punishments.duration}</th>
                   <th />
                 </tr>
               </thead>
@@ -49,7 +51,7 @@ export function PunishmentsPage() {
                   <tr key={index}>
                     <td>
                       <NumberField
-                        label="ストライクの数"
+                        label={t.punishments.strikeCount}
                         value={punishment.strikes}
                         min={1}
                         max={MAX_STRIKES}
@@ -58,7 +60,7 @@ export function PunishmentsPage() {
                     </td>
                     <td>
                       <select
-                        aria-label="処罰"
+                        aria-label={t.punishments.action}
                         value={punishment.action}
                         onChange={(event) => {
                           const action = event.target.value as PunishmentAction;
@@ -67,13 +69,15 @@ export function PunishmentsPage() {
                       >
                         {PUNISHMENT_ACTIONS.map((action) => (
                           <option key={action} value={action}>
-                            {PUNISHMENT_ACTION_LABELS[action]}
+                            {t.punishments.actions[action]}
                           </option>
                         ))}
                       </select>
                     </td>
                     <td>
                       <DurationInput
+                        label={t.punishments.duration}
+                        permanentLabel={t.punishments.permanent}
                         minutes={punishment.minutes}
                         disabled={!isTimedAction(punishment.action)}
                         onChange={(minutes) => update(index, { minutes })}
@@ -85,7 +89,7 @@ export function PunishmentsPage() {
                         className="button danger"
                         onClick={() => draft.setValue(punishments.filter((_, i) => i !== index))}
                       >
-                        削除
+                        {t.common.delete}
                       </button>
                     </td>
                   </tr>
@@ -96,30 +100,34 @@ export function PunishmentsPage() {
         )}
         <div style={{ marginTop: 12 }}>
           <button type="button" className="button" onClick={addStage} disabled={punishments.length >= MAX_PUNISHMENTS}>
-            ＋ 段階を足す
+            {t.punishments.addStage}
           </button>
         </div>
       </Card>
-      <p className="lead">期間は 30m・12h・7d の形で入力します。空欄は無期限です。</p>
+      <p className="lead">{t.punishments.durationNote}</p>
       <SaveBar draft={draft} />
     </>
   );
 }
 
 type DurationInputProps = {
+  /** 読み上げ用の名前 */
+  label: string;
+  /** 空欄（無期限）のときに薄く出す文字 */
+  permanentLabel: string;
   minutes: number;
   disabled: boolean;
   onChange: (minutes: number) => void;
 };
 
 /** 期間の入力欄。読み取れた入力だけを親に渡す */
-function DurationInput({ minutes, disabled, onChange }: DurationInputProps) {
+function DurationInput({ label, permanentLabel, minutes, disabled, onChange }: DurationInputProps) {
   return (
     <input
       type="text"
       className="short"
-      aria-label="期間"
-      placeholder={disabled ? '—' : '無期限'}
+      aria-label={label}
+      placeholder={disabled ? '—' : permanentLabel}
       disabled={disabled}
       defaultValue={minutesToInput(minutes)}
       // 保存や「元に戻す」で値が外から変わったら、入力欄を作り直して表示を合わせる

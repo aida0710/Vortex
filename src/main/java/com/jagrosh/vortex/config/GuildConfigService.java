@@ -124,10 +124,10 @@ public class GuildConfigService
         if(channel != null)
         {
             if(!guild.getSelfMember().hasPermission(channel, LOG_CHANNEL_PERMISSIONS))
-                throw new InvalidSettingException("I am missing the necessary permissions (View Channel, Send Messages, Embed Links, "
+                throw new InvalidSettingException("logChannelPermissions", "I am missing the necessary permissions (View Channel, Send Messages, Embed Links, "
                         + "Attach Files, and Read Message History) in "+channel.getAsMention()+"!");
             if(type == LogType.MOD && !guild.getSelfMember().hasPermission(Permission.VIEW_AUDIT_LOGS))
-                throw new InvalidSettingException("I need the View Audit Log permission to write Moderation Logs.");
+                throw new InvalidSettingException("logAuditPermission", "I need the View Audit Log permission to write Moderation Logs.");
         }
         var settings = vortex.getDatabase().settings;
         switch(type)
@@ -173,7 +173,7 @@ public class GuildConfigService
         }
         catch(DateTimeException invalidZone)
         {
-            throw new InvalidSettingException("`"+zoneId+"` is not a valid timezone!");
+            throw new InvalidSettingException("invalidTimezone", "`"+zoneId+"` is not a valid timezone!");
         }
     }
     
@@ -190,7 +190,7 @@ public class GuildConfigService
         // ストライクを与える検査は、処罰が1つも設定されていないと何も起きないので、新しく有効にはさせない。
         // 既に有効な検査の値の変更・無効化と、ストライクを与えない設定の変更は、処罰が無くてもできる
         if(enablesStrikeCheck(automod(guild), config) && !vortex.getDatabase().actions.hasPunishments(guild))
-            throw new InvalidSettingException("Automod checks cannot be enabled without first setting at least one punishment.");
+            throw new InvalidSettingException("automodNeedsPunishment", "Automod checks cannot be enabled without first setting at least one punishment.");
         AutomodManager automod = vortex.getDatabase().automod;
         automod.setInviteStrikes(guild, config.inviteStrikes());
         automod.setRefStrikes(guild, config.referralStrikes());
@@ -252,7 +252,7 @@ public class GuildConfigService
         }
         
         if(config.resolveLinks() && !vortex.getAutoMod().canResolveLinks())
-            throw new InvalidSettingException("Link resolving is not set up on this bot (`url-resolver` in the configuration).");
+            throw new InvalidSettingException("linkResolverUnavailable", "Link resolving is not set up on this bot (`url-resolver` in the configuration).");
     }
     
     // ---- 処罰
@@ -271,7 +271,7 @@ public class GuildConfigService
         PunishmentManager actions = vortex.getDatabase().actions;
         boolean replacing = actions.getAllPunishments(guild).stream().anyMatch(existing -> existing.numStrikes == punishment.strikes());
         if(!replacing && actions.getAllPunishments(guild).size() >= PunishmentManager.MAX_SET)
-            throw new InvalidSettingException("This server already has "+PunishmentManager.MAX_SET+" punishments set up; please remove some before adding more.");
+            throw new InvalidSettingException("tooManyPunishments", "This server already has "+PunishmentManager.MAX_SET+" punishments set up; please remove some before adding more.");
         actions.setAction(guild, punishment.strikes(), punishment.action(), punishment.minutes());
     }
     
@@ -288,9 +288,9 @@ public class GuildConfigService
         punishments.forEach(GuildConfigService::validate);
         Set<Integer> strikeCounts = punishments.stream().map(Punishment::strikes).collect(Collectors.toSet());
         if(strikeCounts.size() != punishments.size())
-            throw new InvalidSettingException("Each number of strikes can only have one punishment.");
+            throw new InvalidSettingException("duplicatePunishmentStrikes", "Each number of strikes can only have one punishment.");
         if(punishments.size() > PunishmentManager.MAX_SET)
-            throw new InvalidSettingException("At most "+PunishmentManager.MAX_SET+" punishments can be set.");
+            throw new InvalidSettingException("tooManyPunishments", "At most "+PunishmentManager.MAX_SET+" punishments can be set.");
         PunishmentManager actions = vortex.getDatabase().actions;
         actions.getAllPunishments(guild).stream()
                 .filter(existing -> !strikeCounts.contains(existing.numStrikes))
@@ -338,7 +338,7 @@ public class GuildConfigService
     {
         Filter filter = parse(definition);
         if(!vortex.getDatabase().filters.addFilter(guild, filter))
-            throw new InvalidSettingException("Filter name contains no alphanumeric characters, too many filters exist, or filter with the same name already exists!");
+            throw new InvalidSettingException("filterRejected", "Filter name contains no alphanumeric characters, too many filters exist, or filter with the same name already exists!");
         return filter;
     }
     
@@ -357,16 +357,16 @@ public class GuildConfigService
     {
         // 既存を消してから入れ直すので、入れ直しが必ず成功することを、消す前に全部確かめる
         if(definitions.size() > FilterManager.MAX_FILTERS)
-            throw new InvalidSettingException("At most "+FilterManager.MAX_FILTERS+" filters can be set.");
+            throw new InvalidSettingException("tooManyFilters", "At most "+FilterManager.MAX_FILTERS+" filters can be set.");
         Set<String> shortnames = new HashSet<>();
         for(FilterDefinition definition: definitions)
         {
             parse(definition);
             String shortname = FilterManager.shortnameOf(definition.name());
             if(shortname.isEmpty())
-                throw new InvalidSettingException("Filter name `"+definition.name()+"` must contain at least one letter or digit.");
+                throw new InvalidSettingException("filterNameEmpty", "Filter name `"+definition.name()+"` must contain at least one letter or digit.");
             if(!shortnames.add(shortname))
-                throw new InvalidSettingException("Two filters have the same name `"+definition.name()+"`.");
+                throw new InvalidSettingException("filterNameDuplicate", "Two filters have the same name `"+definition.name()+"`.");
         }
         Database db = vortex.getDatabase();
         db.filters.getFilters(guild).forEach(existing -> db.filters.deleteFilter(guild, existing.name));
@@ -376,14 +376,14 @@ public class GuildConfigService
     private static Filter parse(FilterDefinition definition)
     {
         if(definition.name() == null || definition.content() == null)
-            throw new InvalidSettingException("A filter needs a name and words to filter.");
+            throw new InvalidSettingException("filterIncomplete", "A filter needs a name and words to filter.");
         try
         {
             return Filter.parseFilter(definition.name().trim(), definition.strikes(), definition.content());
         }
         catch(IllegalArgumentException invalidFilter)
         {
-            throw new InvalidSettingException(invalidFilter.getMessage());
+            throw new InvalidSettingException("filterInvalid", invalidFilter.getMessage());
         }
     }
     
@@ -435,6 +435,6 @@ public class GuildConfigService
     private static void requireRange(String name, int value, int min, int max)
     {
         if(value < min || value > max)
-            throw new InvalidSettingException(min == max ? name+" must be "+min+"." : name+" must be between "+min+" and "+max+".");
+            throw new InvalidSettingException("outOfRange", min == max ? name+" must be "+min+"." : name+" must be between "+min+" and "+max+".");
     }
 }

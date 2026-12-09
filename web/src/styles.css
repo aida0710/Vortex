@@ -615,9 +615,10 @@ tr:last-child td {
     display: inline-block;
   }
 
-  /* 幅が足りないので、ロゴの文字と色の切り替えは出さない（色はOSの設定に従う） */
+  /* 幅が足りないので、ロゴの文字・色の切り替え・利用者のアイコンは出さない（色はOSの設定に従う） */
   .brand-name,
-  .theme-toggle {
+  .theme-toggle,
+  .site-header .avatar {
     display: none;
   }
 
@@ -662,4 +663,10 @@ tr:last-child td {
   .guild-switch-name {
     display: none;
   }
+}
+
+/* ヘッダーの言語の切り替え */
+select.language-select {
+  min-width: 0;
+  padding: 5px 8px;
 }

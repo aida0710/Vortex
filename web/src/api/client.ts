@@ -14,6 +14,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** 理由の種類（サーバーの InvalidSettingException の code）。付いていなければ空文字 */
+    readonly code: string = '',
   ) {
     super(message);
   }
@@ -26,18 +28,19 @@ const CSRF_HEADER = { 'X-Vortex-Request': '1' };
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: 'same-origin', ...init });
   if (!response.ok) {
-    throw new ApiError(response.status, await errorMessageOf(response));
+    const { message, code } = await errorOf(response);
+    throw new ApiError(response.status, message, code);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-async function errorMessageOf(response: Response): Promise<string> {
+async function errorOf(response: Response): Promise<{ message: string; code: string }> {
   const text = await response.text();
   try {
-    const parsed = JSON.parse(text) as { error?: string; title?: string };
-    return parsed.error ?? parsed.title ?? text;
+    const parsed = JSON.parse(text) as { error?: string; title?: string; code?: string };
+    return { message: parsed.error ?? parsed.title ?? text, code: parsed.code ?? '' };
   } catch {
-    return text || `HTTP ${response.status}`;
+    return { message: text || `HTTP ${response.status}`, code: '' };
   }
 }
 

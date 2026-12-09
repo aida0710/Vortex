@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { logout } from '../api/client';
 import type { User } from '../api/types';
 import { applyTheme, currentTheme } from './theme';
+import { LANGUAGES, useI18n, type Language } from '../i18n/I18nContext';
 
 type SiteHeaderProps = {
   user?: User;
@@ -14,6 +15,7 @@ type SiteHeaderProps = {
 };
 
 export function SiteHeader({ user, leading, trailing }: SiteHeaderProps) {
+  const { t, language, setLanguage } = useI18n();
   const [theme, setTheme] = useState(currentTheme);
 
   const toggleTheme = () => {
@@ -35,14 +37,26 @@ export function SiteHeader({ user, leading, trailing }: SiteHeaderProps) {
       {leading}
       <span className="spacer" />
       {trailing}
+      <select
+        className="language-select"
+        aria-label="Language"
+        value={language}
+        onChange={(event) => setLanguage(event.target.value as Language)}
+      >
+        {(Object.keys(LANGUAGES) as Language[]).map((code) => (
+          <option key={code} value={code}>
+            {LANGUAGES[code].languageName}
+          </option>
+        ))}
+      </select>
       <button type="button" className="button quiet theme-toggle" onClick={toggleTheme}>
-        {theme === 'dark' ? 'ライト' : 'ダーク'}
+        {theme === 'dark' ? t.common.themeLight : t.common.themeDark}
       </button>
       {user && (
         <>
           <img className="avatar" src={user.avatarUrl} alt={user.name} title={user.name} />
           <button type="button" className="button quiet" onClick={logoutAndReload}>
-            ログアウト
+            {t.common.logout}
           </button>
         </>
       )}
