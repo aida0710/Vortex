@@ -49,6 +49,13 @@ export type FilterDefinition = { name: string; strikes: number; content: string 
 
 export type IgnoreConfig = { roleIds: string[]; channelIds: string[] };
 
+/** 追加の検査の名前（サーバーの SpamRule の key） */
+export const SPAM_RULES = ['emojis', 'caps', 'zalgo', 'links', 'attachments', 'flood'] as const;
+export type SpamRuleName = (typeof SPAM_RULES)[number];
+/** strikes が0なら無効。上限の無い検査では limit は0 */
+export type SpamRuleSetting = { limit: number; strikes: number };
+export type SpamRules = Record<SpamRuleName, SpamRuleSetting>;
+
 export type GuildConfig = {
   guild: GuildSummary;
   channels: ChannelOption[];
@@ -63,4 +70,5 @@ export type GuildConfig = {
   mutedRoleFallbackName: string | null;
   canResolveLinks: boolean;
   raidMode: boolean;
+  spamRules: SpamRules;
 };

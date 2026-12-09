@@ -15,7 +15,11 @@
  */
 package com.jagrosh.vortex;
 
+import com.jagrosh.vortex.automod.SpamRule;
+import com.jagrosh.vortex.config.SpamRuleSetting;
 import com.jagrosh.vortex.database.Database;
+import java.lang.reflect.Proxy;
+import net.dv8tion.jda.api.entities.Guild;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -27,5 +31,41 @@ public class DatabaseTest
         Database database = new Database("mem:vortex-test", "sa", "");
         assertFalse(database.getConnection().isClosed());
         database.shutdown();
+    }
+    
+    @Test
+    public void spamRulesAreSavedChangedAndRemoved() throws Exception
+    {
+        Database database = new Database("mem:vortex-spam-rules", "sa", "");
+        Guild guild = guildWithId(1234L);
+        assertTrue(database.spamRules.getRules(guild).isEmpty());
+        
+        database.spamRules.setRule(guild, SpamRule.EMOJIS, new SpamRuleSetting(10, 2));
+        database.spamRules.setRule(guild, SpamRule.LINKS, new SpamRuleSetting(0, 1));
+        assertEquals(new SpamRuleSetting(10, 2), database.spamRules.getRules(guild).get(SpamRule.EMOJIS));
+        assertEquals(2, database.spamRules.getRules(guild).size());
+        
+        database.spamRules.setRule(guild, SpamRule.EMOJIS, new SpamRuleSetting(20, 3));
+        assertEquals(new SpamRuleSetting(20, 3), database.spamRules.getRules(guild).get(SpamRule.EMOJIS));
+        
+        database.spamRules.setRule(guild, SpamRule.EMOJIS, SpamRuleSetting.DISABLED);
+        assertFalse(database.spamRules.getRules(guild).containsKey(SpamRule.EMOJIS));
+        assertTrue(database.spamRules.getRules(guildWithId(5678L)).isEmpty());
+        database.shutdown();
+    }
+    
+    /**
+     * @return IDだけを答えるサーバー（データベースの読み書きは、サーバーのIDしか使わない）
+     */
+    private static Guild guildWithId(long id)
+    {
+        return (Guild) Proxy.newProxyInstance(Guild.class.getClassLoader(), new Class<?>[]{Guild.class}, (proxy, method, args) -> 
+        {
+            if(method.getName().equals("getIdLong"))
+                return id;
+            if(method.getName().equals("getId"))
+                return Long.toString(id);
+            throw new UnsupportedOperationException(method.getName());
+        });
     }
 }

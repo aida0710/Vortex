@@ -15,6 +15,9 @@
  */
 package com.jagrosh.vortex.commands.automod;
 
+import com.jagrosh.vortex.config.SpamRuleSetting;
+import com.jagrosh.vortex.automod.SpamRule;
+import java.util.Map;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
@@ -52,10 +55,25 @@ public class AutomodCommand extends AdminCommand
         super(vortex);
     }
 
+    private final static String LIMIT_OPTION = "limit";
+    // 追加の検査のサブコマンドの説明（英語。日本語訳は command_descriptions_ja.properties）
+    private final static Map<SpamRule, String> SPAM_RULE_DESCRIPTIONS = Map.of(
+            SpamRule.EMOJIS, "Sets strikes for messages with too many emojis",
+            SpamRule.CAPS, "Sets strikes for messages written mostly in capital letters",
+            SpamRule.ZALGO, "Sets strikes for messages with Zalgo text (stacked combining marks)",
+            SpamRule.LINKS, "Sets strikes for messages that contain any link",
+            SpamRule.ATTACHMENTS, "Sets strikes for sending too many attachments within 10 seconds",
+            SpamRule.FLOOD, "Sets strikes for sending too many messages within 10 seconds");
+    private final static Map<SpamRule, String> SPAM_RULE_LIMIT_DESCRIPTIONS = Map.of(
+            SpamRule.EMOJIS, "Maximum emojis per message",
+            SpamRule.CAPS, "Percentage of capital letters at which a message is deleted",
+            SpamRule.ATTACHMENTS, "Maximum attachments within 10 seconds",
+            SpamRule.FLOOD, "Maximum messages within 10 seconds");
+    
     @Override
     public SlashCommandData data()
     {
-        return guildCommand("automod", "Configures the auto-moderator").addSubcommands(
+        SlashCommandData command = guildCommand("automod", "Configures the auto-moderator").addSubcommands(
             new SubcommandData("invites", "Sets strikes for posting invite links to other servers").addOptions(strikes()),
             new SubcommandData("referrals", "Sets strikes for posting referral and malicious links").addOptions(strikes()),
             new SubcommandData("copypastas", "Sets strikes for posting known copypastas").addOptions(strikes()),
@@ -82,6 +100,15 @@ public class AutomodCommand extends AdminCommand
             new SubcommandData("resolvelinks", "Sets whether links are followed to find invites and referral links behind redirects")
                     .addOption(OptionType.BOOLEAN, ENABLED_OPTION, "Whether to resolve links", true)
         );
+        for(SpamRule rule: SpamRule.values())
+        {
+            SubcommandData subcommand = new SubcommandData(rule.key, SPAM_RULE_DESCRIPTIONS.get(rule)).addOptions(strikes());
+            if(rule.hasLimit())
+                subcommand.addOptions(new OptionData(OptionType.INTEGER, LIMIT_OPTION, SPAM_RULE_LIMIT_DESCRIPTIONS.get(rule) 
+                        + " (default " + rule.defaultLimit + ")", false).setRequiredRange(rule.minLimit, rule.maxLimit));
+            command.addSubcommands(subcommand);
+        }
+        return command;
     }
     
     private static OptionData strikes()
@@ -94,8 +121,14 @@ public class AutomodCommand extends AdminCommand
     {
         Localizer t = text(event);
         AutomodConfig current = vortex.getGuildConfigService().automod(event.getGuild());
+        SpamRule spamRule = SpamRule.ofKey(event.getSubcommandName());
         try
         {
+            if(spamRule != null)
+            {
+                event.reply(Replies.success(setSpamRule(event, spamRule))).queue();
+                return;
+            }
             event.reply(Replies.success(switch(event.getSubcommandName())
             {
                 case "invites" -> setStrikes(event, current::withInviteStrikes, "invites");
@@ -114,6 +147,19 @@ public class AutomodCommand extends AdminCommand
         {
             event.reply(Replies.error(invalid.describe(t))).queue();
         }
+    }
+    
+    private String setSpamRule(SlashCommandInteractionEvent event, SpamRule rule)
+    {
+        Localizer t = text(event);
+        GuildConfigService config = vortex.getGuildConfigService();
+        int strikes = event.getOption(STRIKES_OPTION, OptionMapping::getAsInt);
+        SpamRuleSetting current = config.spamRules(event.getGuild()).get(rule);
+        int fallbackLimit = current.isEnabled() ? current.limit() : rule.defaultLimit;
+        int limit = event.getOption(LIMIT_OPTION, fallbackLimit, OptionMapping::getAsInt);
+        config.setSpamRule(event.getGuild(), rule, new SpamRuleSetting(limit, strikes));
+        return strikes == 0 ? t.text("automod.spamRule.off", t.text("automod.spamRule.name." + rule.key))
+                : t.text("automod.spamRule.set." + rule.key, strikes, limit);
     }
     
     private void save(SlashCommandInteractionEvent event, AutomodConfig changed)

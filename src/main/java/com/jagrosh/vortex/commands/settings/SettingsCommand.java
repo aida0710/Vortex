@@ -48,6 +48,7 @@ public class SettingsCommand extends AdminCommand
                         .addField(vortex.getDatabase().settings.getSettingsDisplay(guild, text(event)))
                         .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild, text(event)))
                         .addField(vortex.getDatabase().automod.getSettingsDisplay(guild, text(event)))
+                        .addField(vortex.getDatabase().spamRules.getRulesDisplay(guild, text(event)))
                         .addField(vortex.getDatabase().filters.getFiltersDisplay(guild, text(event)))
                         .setColor(guild.getSelfMember().getColor())
                         .build())

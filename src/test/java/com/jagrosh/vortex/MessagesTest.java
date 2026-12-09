@@ -13,6 +13,7 @@
  */
 package com.jagrosh.vortex;
 
+import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.commands.CommandDescriptions;
 import com.jagrosh.vortex.commands.SlashCommand;
 import com.jagrosh.vortex.commands.moderation.UserActionCommand;
@@ -126,6 +127,13 @@ public class MessagesTest
             keys.add("logverb." + action.name());
         for(LogType type: LogType.values())
             keys.add("log." + type.key + ".name");
+        for(SpamRule rule: SpamRule.values())
+        {
+            keys.add("automod.reason." + rule.key);
+            keys.add("automod.spamRule.name." + rule.key);
+            keys.add("automod.spamRule.set." + rule.key);
+            keys.add("display.spamRule." + rule.key);
+        }
         for(SlashCommand command: Vortex.commands(null))
             if(command instanceof UserActionCommand)
             {

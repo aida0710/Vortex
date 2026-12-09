@@ -35,6 +35,7 @@ public class Database extends DatabaseConnector
     public final TempSlowmodeManager tempslowmodes;
     public final InviteWhitelistManager inviteWhitelist;
     public final FilterManager filters;
+    public final SpamRuleManager spamRules; // 追加の検査（絵文字の数など）の設定
     
     public Database(String host, String user, String pass) throws Exception
     {
@@ -51,6 +52,7 @@ public class Database extends DatabaseConnector
         tempslowmodes = new TempSlowmodeManager(this);
         inviteWhitelist = new InviteWhitelistManager(this);
         filters = new FilterManager(this);
+        spamRules = new SpamRuleManager(this);
         
         init();
     }

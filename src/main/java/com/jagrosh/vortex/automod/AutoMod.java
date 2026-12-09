@@ -83,6 +83,10 @@ public class AutoMod
     private static final String CONDENSER = "(.+?)\\s*(\\1\\s*)+";
     private static final Logger LOG = LoggerFactory.getLogger("AutoMod");
     public  static final String RESTORE_MUTE_ROLE_AUDIT = "Restoring Muted Role";
+    // 添付ファイルとメッセージの連投を数える時間の幅
+    private final static int RATE_WINDOW_SECONDS = 10;
+    private final RateWindow recentAttachments = new RateWindow(RATE_WINDOW_SECONDS * 1000L);
+    private final RateWindow recentMessages = new RateWindow(RATE_WINDOW_SECONDS * 1000L);
     
     private final Vortex vortex;
     
@@ -345,6 +349,8 @@ public class AutoMod
         }
         runAntiReferral(settings, currentStatus, linkText);
         runFilters(currentStatus, linkText, filters);
+        if(preventSpam)
+            runSpamRules(currentStatus, message, shownText, isEdit);
         
         // delete the message if applicable
         if(currentStatus.deleteMessage)
@@ -628,6 +634,57 @@ public class AutoMod
             currentStatus.appendReason("automod.reason.referral");
             currentStatus.deleteMessage();
         }
+    }
+    
+    private void runSpamRules(AutomodStatus currentStatus, Message message, String text, boolean isEdit)
+    {
+        vortex.getDatabase().spamRules.getRules(message.getGuild()).forEach((rule, setting) -> 
+        {
+            Object[] reasonArgs = spamRuleViolation(rule, setting.limit(), message, text, isEdit);
+            if(reasonArgs == null)
+                return;
+            currentStatus.addStrikes(setting.strikes());
+            currentStatus.appendReason("automod.reason." + rule.key, reasonArgs);
+            currentStatus.deleteMessage();
+        });
+    }
+    
+    /**
+     * @return 違反していれば、理由の文に差し込む値。違反していなければnull
+     */
+    private Object[] spamRuleViolation(SpamRule rule, int limit, Message message, String text, boolean isEdit)
+    {
+        switch(rule)
+        {
+            case EMOJIS:
+                int emojis = SpamDetectors.countEmojis(text);
+                return emojis > limit ? new Object[]{emojis} : null;
+            case CAPS:
+                int uppercasePercent = SpamDetectors.uppercasePercent(text);
+                return uppercasePercent >= limit ? new Object[]{uppercasePercent} : null;
+            case ZALGO:
+                return SpamDetectors.containsZalgo(text) ? new Object[0] : null;
+            case LINKS:
+                return SpamDetectors.containsLink(text) ? new Object[0] : null;
+            case ATTACHMENTS:
+                // 編集では添付は増えないので、投稿のときだけ数える
+                return isEdit || message.getAttachments().isEmpty() ? null 
+                        : rateViolation(recentAttachments, message, message.getAttachments().size(), limit);
+            case FLOOD:
+                return isEdit ? null : rateViolation(recentMessages, message, 1, limit);
+            default:
+                return null;
+        }
+    }
+    
+    private static Object[] rateViolation(RateWindow window, Message message, int amount, int limit)
+    {
+        String sender = message.getGuild().getId() + ":" + message.getAuthor().getId();
+        int recent = window.add(sender, message.getTimeCreated().toInstant().toEpochMilli(), amount);
+        if(recent <= limit)
+            return null;
+        window.reset(sender);
+        return new Object[]{recent, RATE_WINDOW_SECONDS};
     }
     
     private void runFilters(AutomodStatus currentStatus, String text, List<Filter> filters)

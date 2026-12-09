@@ -6,6 +6,7 @@ import type {
   GuildSummary,
   IgnoreConfig,
   Punishment,
+  SpamRules,
   User,
 } from './types';
 
@@ -91,6 +92,12 @@ export function saveGeneral(guildId: string, general: GeneralConfig): Promise<Gu
 
 export function saveAutomod(guildId: string, automod: AutomodConfig): Promise<GuildConfig> {
   return put(`/api/guilds/${guildId}/automod`, automod);
+}
+
+export function saveSpamRules(guildId: string, spamRules: SpamRules): Promise<GuildConfig> {
+  // サーバーは「検査の名前つきの設定」の並びで受け取る（GuildConfigApi.SpamRuleConfig）
+  const settings = Object.entries(spamRules).map(([rule, setting]) => ({ rule, ...setting }));
+  return put(`/api/guilds/${guildId}/spam-rules`, settings);
 }
 
 export function savePunishments(guildId: string, punishments: Punishment[]): Promise<GuildConfig> {

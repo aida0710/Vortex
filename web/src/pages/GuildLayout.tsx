@@ -56,6 +56,7 @@ export function GuildLayout({ user }: { user: User }) {
           </NavLink>
           <div className="side-nav-group">{t.nav.groupAutomod}</div>
           <NavLink to="automod">{t.nav.automod}</NavLink>
+          <NavLink to="spam-rules">{t.nav.spamRules}</NavLink>
           <NavLink to="filters">
             {t.nav.filters} {config && <span className="badge">{config.filters.length}</span>}
           </NavLink>

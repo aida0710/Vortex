@@ -3,6 +3,7 @@ import { GuildLayout } from './pages/GuildLayout';
 import { GuildListPage } from './pages/GuildListPage';
 import { LoginPage } from './pages/LoginPage';
 import { AutomodPage } from './pages/settings/AutomodPage';
+import { SpamRulesPage } from './pages/settings/SpamRulesPage';
 import { FiltersPage } from './pages/settings/FiltersPage';
 import { IgnoresPage } from './pages/settings/IgnoresPage';
 import { InviteWhitelistPage } from './pages/settings/InviteWhitelistPage';
@@ -40,6 +41,7 @@ export function App() {
         <Route path="roles" element={<RolesPage />} />
         <Route path="punishments" element={<PunishmentsPage />} />
         <Route path="automod" element={<AutomodPage />} />
+        <Route path="spam-rules" element={<SpamRulesPage />} />
         <Route path="filters" element={<FiltersPage />} />
         <Route path="ignores" element={<IgnoresPage />} />
         <Route path="invite-whitelist" element={<InviteWhitelistPage />} />

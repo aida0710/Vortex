@@ -15,6 +15,9 @@
  */
 package com.jagrosh.vortex.web;
 
+import java.util.EnumMap;
+import com.jagrosh.vortex.config.SpamRuleSetting;
+import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.config.AutomodConfig;
@@ -92,10 +95,12 @@ public class GuildConfigApi
      * @param mutedRoleFallbackName ミュートロールが未設定のときに代わりに使う「Muted」という名前のロールの名前。無ければnull（タイムアウトを使う）
      * @param canResolveLinks リンクのリダイレクト先を調べる機能を、このBotで使えるならtrue
      * @param raidMode        いまレイドモード中ならtrue
+     * @param spamRules       追加の検査の名前（SpamRule の key）から、その設定への対応。全部の検査が入る
      */
     public record GuildConfig(GuildSummary guild, List<ChannelOption> channels, List<RoleOption> roles,
             GeneralConfig general, AutomodConfig automod, List<PunishmentConfig> punishments, List<FilterDefinition> filters,
-            IgnoreConfig ignores, List<String> inviteWhitelist, String mutedRoleFallbackName, boolean canResolveLinks, boolean raidMode) {}
+            IgnoreConfig ignores, List<String> inviteWhitelist, String mutedRoleFallbackName, boolean canResolveLinks, boolean raidMode,
+            Map<String,SpamRuleSetting> spamRules) {}
     
     /**
      * @return その利用者が設定を変更できるサーバー（Botが入っていて、利用者が「サーバー管理」の権限を持つ）
@@ -167,10 +172,12 @@ public class GuildConfigApi
         IgnoreConfig ignores = new IgnoreConfig(
                 config.ignoredRoles(guild).stream().map(Role::getId).collect(Collectors.toList()),
                 config.ignoredChannels(guild).stream().map(GuildChannel::getId).collect(Collectors.toList()));
+        Map<String,SpamRuleSetting> spamRules = new LinkedHashMap<>();
+        config.spamRules(guild).forEach((rule, setting) -> spamRules.put(rule.key, setting));
         return new GuildConfig(summarize(guild), channels, roles, general, config.automod(guild), punishments, config.filters(guild), ignores,
                 config.inviteWhitelist(guild).stream().map(String::valueOf).collect(Collectors.toList()),
                 mutedRole == null && mutedRoleInUse != null ? mutedRoleInUse.getName() : null,
-                vortex.getAutoMod().canResolveLinks(), settings.isInRaidMode());
+                vortex.getAutoMod().canResolveLinks(), settings.isInRaidMode(), spamRules);
     }
     
     public void writeGeneral(Guild guild, GeneralConfig general)
@@ -204,6 +211,27 @@ public class GuildConfigApi
             if(!Objects.equals(config.logChannel(guild, type), channel))
                 config.setLogChannel(guild, type, channel);
         });
+    }
+    
+    /**
+     * @param rule 追加の検査の名前（SpamRule の key）
+     */
+    public record SpamRuleConfig(String rule, int limit, int strikes) {}
+    
+    /**
+     * @param settings 変える検査の設定。入っていない検査は変えない
+     */
+    public void writeSpamRules(Guild guild, List<SpamRuleConfig> settings)
+    {
+        Map<SpamRule,SpamRuleSetting> parsed = new EnumMap<>(SpamRule.class);
+        for(SpamRuleConfig setting: settings)
+        {
+            SpamRule rule = SpamRule.ofKey(setting.rule());
+            if(rule == null)
+                throw new InvalidSettingException("unknownSpamRule", setting.rule());
+            parsed.put(rule, new SpamRuleSetting(setting.limit(), setting.strikes()));
+        }
+        config.setSpamRules(guild, parsed);
     }
     
     public void writePunishments(Guild guild, List<PunishmentConfig> punishments)

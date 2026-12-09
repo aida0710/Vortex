@@ -17,6 +17,7 @@ package com.jagrosh.vortex.config;
 
 import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
+import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.automod.Filter;
 import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.database.managers.AutomodManager;
@@ -30,6 +31,8 @@ import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.dv8tion.jda.api.Permission;
@@ -275,6 +278,53 @@ public class GuildConfigService
         
         if(config.resolveLinks() && !vortex.getAutoMod().canResolveLinks())
             throw new InvalidSettingException("linkResolverUnavailable");
+    }
+    
+    // ---- 追加の検査
+    
+    /**
+     * @return 全部の追加の検査と、その設定。無効な検査は SpamRuleSetting.DISABLED
+     */
+    public Map<SpamRule, SpamRuleSetting> spamRules(Guild guild)
+    {
+        Map<SpamRule, SpamRuleSetting> enabled = vortex.getDatabase().spamRules.getRules(guild);
+        Map<SpamRule, SpamRuleSetting> all = new EnumMap<>(SpamRule.class);
+        for(SpamRule rule: SpamRule.values())
+            all.put(rule, enabled.getOrDefault(rule, SpamRuleSetting.DISABLED));
+        return all;
+    }
+    
+    public void setSpamRule(Guild guild, SpamRule rule, SpamRuleSetting setting)
+    {
+        SpamRuleSetting normalized = normalized(rule, setting);
+        boolean wasEnabled = vortex.getDatabase().spamRules.getRules(guild).containsKey(rule);
+        if(normalized.isEnabled() && !wasEnabled && !vortex.getDatabase().actions.hasPunishments(guild))
+            throw new InvalidSettingException("automodNeedsPunishment");
+        vortex.getDatabase().spamRules.setRule(guild, rule, normalized);
+    }
+    
+    /**
+     * 追加の検査の設定を、渡された内容で置き換える。渡されなかった検査は変えない。
+     */
+    public void setSpamRules(Guild guild, Map<SpamRule, SpamRuleSetting> settings)
+    {
+        // 途中まで保存して止まらないよう、先に全部を検証する
+        settings.forEach(GuildConfigService::normalized);
+        settings.forEach((rule, setting) -> setSpamRule(guild, rule, setting));
+    }
+    
+    /**
+     * @return 検証した設定。無効にする設定と、上限の無い検査では、上限を0にそろえる
+     */
+    private static SpamRuleSetting normalized(SpamRule rule, SpamRuleSetting setting)
+    {
+        requireRange("strikes", setting.strikes(), 0, AutomodManager.MAX_STRIKES);
+        if(!setting.isEnabled())
+            return SpamRuleSetting.DISABLED;
+        if(!rule.hasLimit())
+            return new SpamRuleSetting(0, setting.strikes());
+        requireRange("spamLimit", setting.limit(), rule.minLimit, rule.maxLimit);
+        return setting;
     }
     
     // ---- 処罰

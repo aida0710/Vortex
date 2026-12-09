@@ -24,6 +24,7 @@ import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.web.GuildConfigApi.GeneralConfig;
 import com.jagrosh.vortex.web.GuildConfigApi.IgnoreConfig;
 import com.jagrosh.vortex.web.GuildConfigApi.PunishmentConfig;
+import com.jagrosh.vortex.web.GuildConfigApi.SpamRuleConfig;
 import com.jagrosh.vortex.web.SessionStore.User;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -102,6 +103,8 @@ public class WebServer
                     save(context, guild -> api.writeGeneral(guild, context.bodyAsClass(GeneralConfig.class))));
             javalin.routes.put("/api/guilds/{guildId}/automod", context -> 
                     save(context, guild -> api.config().setAutomod(guild, context.bodyAsClass(AutomodConfig.class))));
+            javalin.routes.put("/api/guilds/{guildId}/spam-rules", context -> 
+                    save(context, guild -> api.writeSpamRules(guild, Arrays.asList(context.bodyAsClass(SpamRuleConfig[].class)))));
             javalin.routes.put("/api/guilds/{guildId}/punishments", context -> 
                     save(context, guild -> api.writePunishments(guild, Arrays.asList(context.bodyAsClass(PunishmentConfig[].class)))));
             javalin.routes.put("/api/guilds/{guildId}/filters", context -> 
