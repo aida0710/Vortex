@@ -1,32 +1,69 @@
 # Vortex
-[![GitHub stars](https://img.shields.io/github/stars/jagrosh/Vortex.svg?style=social&label=Stars&style=flat)](https://github.com/jagrosh/Vortex/stargazers)
- [![GuildCount](https://img.shields.io/badge/dynamic/json.svg?label=servers&url=https%3A%2F%2Fdiscord.bots.gg%2Fapi%2Fv1%2Fbots%2F240254129333731328&query=%24.guildCount&colorB=71A2B1)](https://discord.bots.gg/bots/240254129333731328)
- [![GitHub license](https://img.shields.io/github/license/jagrosh/Vortex.svg)](https://github.com/jagrosh/Vortex/blob/master/LICENSE)
-[![Patreon](https://img.shields.io/badge/Donate-Patreon-orange.svg)](https://www.patreon.com/jagrosh) 
-[![CodeFactor](https://www.codefactor.io/repository/github/jagrosh/vortex/badge)](https://www.codefactor.io/repository/github/jagrosh/vortex)
-<br>
-[![PrivacyPolicy](https://img.shields.io/badge/Privacy%20Policy--lightgrey.svg?style=social)](https://gist.github.com/jagrosh/f1df4441f94ca06274fa78db7cc3c526#privacy-policy)
-[![DevServer](https://discordapp.com/api/guilds/147698382092238848/widget.png?style=shield)](https://discord.gg/0p9LSGoRLu6Pet0k)
 
+[jagrosh/Vortex](https://github.com/jagrosh/Vortex)をもとにした、Discordのモデレーション用Botです。本家は2024年から更新が止まっているため、現在のDiscordで動くように作り直しています。
 
-## Discord Moderation Bot
-Vortex is a bot designed to keep your server safe and your staff team organized. Its moderation and logging suite keep track of your members and keep your moderators accountable. Its auto-moderator capabilities also allow it to filter out certain types of behavior without need for human intervention, lightening the load on the staff team. Finally, Vortex is designed to be fast and easy to use.
+## 本家との違い
 
+- 上流の[JDA](https://github.com/discord-jda/JDA) 6系を使います（本家はJDA 4.4.1のフォーク）。
+- コマンドはスラッシュコマンドだけです。`>>ban`のようなプレフィックス付きのコマンドはありません。
+- スレッド、フォーラムの投稿、ボイスチャンネル内チャットも、AutoModとメッセージログの対象です。
+- ミュートロールを設定していないサーバーでは、ミュートにDiscordのタイムアウトを使います。
+- 自分のサーバーで動かす前提です。Vortex Pro（有料機能の判定）、複数Botの同時運用、小規模サーバーからの自動退出はありません。全機能を無条件で使えます。
 
-## [Vortex Wiki](https://github.com/jagrosh/Vortex/wiki)
-ℹ [About Vortex](https://github.com/jagrosh/Vortex/wiki/About-Vortex)  
-🌀 [Getting Started](https://github.com/jagrosh/Vortex/wiki/Getting-Started)  
-🔨 [Moderator Guide](https://github.com/jagrosh/Vortex/wiki/Moderator-Guide)  
-🚩 [Strikes](https://github.com/jagrosh/Vortex/wiki/Strikes)  
-🛡 [Auto-Moderation](https://github.com/jagrosh/Vortex/wiki/Auto-Moderation)  
-🌟 [Vortex Pro](https://github.com/jagrosh/Vortex/wiki/Vortex-Pro)  
-📜 [Full Command Reference](https://github.com/jagrosh/Vortex/wiki/Commands)  
-⚠ [Troubleshooting](https://github.com/jagrosh/Vortex/wiki/Troubleshooting) 
+## 必要なもの
 
+- Java 21
+- Maven
+- Discord Botのトークン。Developer Portalの「Bot」ページで、「Server Members Intent」と「Message Content Intent」を有効にしてください。
 
-## How do I report a bug or suggest a feature?
-Feel free to open an issue with your bug report or feature request, with as many details as possible. If you'd like to write a feature, please open an issue first for discussion. For help with the bot, please see the wiki (linked above).
+## ビルドと起動
 
+```sh
+mvn package
+```
 
-## Can I self-host Vortex?
-I wouldn't recommend it. Self-hosting this bot (running a copy yourself) is not supported, and no help will be provided for editing nor compiling the code in this repository. The source code is provided here for transparency about how the bot's primary features work. If you decide to edit, compile, or use this code in any way, please respect the [license](https://github.com/jagrosh/Vortex/blob/master/LICENSE)
+起動するディレクトリに`application.conf`を作ります。
+
+```hocon
+bot-token = "Botのトークン"
+owner-id = "自分のユーザーID"
+
+database {
+    host = "./vortex-db"
+    username = "sa"
+    password = ""
+}
+```
+
+トークンは、設定ファイルに書く代わりに環境変数`DISCORD_BOT_TOKEN`でも渡せます。データベースはH2で、`host`に書いたパスにファイルが作られます。
+
+リポジトリの`lists/`と`images/`を、起動するディレクトリにコピーしてから起動します。
+
+```sh
+java -jar target/Vortex-2.4-jar-with-dependencies.jar
+```
+
+Botをサーバーに招待するURLは次の形です。`CLIENT_ID`はアプリケーションIDに置き換えてください。
+
+```
+https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot+applications.commands&permissions=8
+```
+
+## コマンド
+
+Discordで`/`を入力すると一覧が出ます。
+
+- 処罰: `/ban` `/silentban` `/softban` `/unban` `/kick` `/mute` `/unmute` `/strike` `/pardon` `/check` `/reason`
+- チャンネルの管理: `/clean` `/slowmode` `/raidmode` `/voicemove` `/voicekick` `/announce`
+- 設定: `/settings` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
+- AutoMod: `/automod` `/filter` `/ignore` `/invitewhitelist`
+- ツール: `/audit` `/dehoist` `/export` `/inviteprune` `/reload`
+- 情報: `/about` `/ping` `/serverinfo` `/userinfo` `/roleinfo`
+
+設定のコマンドは「サーバー管理」の権限を持つ人が使えます。処罰のコマンドは、対応する権限（BANなら「メンバーをBAN」）を持つ人か、`/modrole`で設定したモデレーターロールの人が使えます。モデレーターロールの人にコマンドを表示するには、サーバー設定の「連携サービス」で、そのロールにコマンドを許可してください。
+
+AutoModは、`/punishment`で処罰を1つ以上設定してから`/setup automod`を実行すると、推奨の設定で有効になります。
+
+## ライセンス
+
+本家と同じ[Apache License 2.0](LICENSE)です。
