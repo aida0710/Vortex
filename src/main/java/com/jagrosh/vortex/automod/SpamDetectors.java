@@ -22,10 +22,12 @@ import java.util.regex.Pattern;
 public final class SpamDetectors
 {
     // 絵文字1個。肌の色や異体字セレクタ、ZWJでつないだ絵文字（家族など）は1個と数える。国旗は地域の記号2つで1個。
-    // Discordのカスタム絵文字（<:name:id>、<a:name:id>）も1個
-    private final static String SINGLE_EMOJI = "\\p{IsExtended_Pictographic}[\\uFE0F\\p{IsEmoji_Modifier}]?";
-    private final static Pattern EMOJI = Pattern.compile("<a?:\\w+:\\d+>|[\\x{1F1E6}-\\x{1F1FF}]{2}|" 
-            + SINGLE_EMOJI + "(?:\\u200D" + SINGLE_EMOJI + ")*");
+    // Discordのカスタム絵文字（<:name:id>、<a:name:id>）と、キーキャップ（1️⃣）も1個。
+    // ★ ♪ ♡ © のように、ふつうは文字として表示される記号は、絵文字の異体字セレクタ（U+FE0F）が付いたときだけ数える
+    private final static String EMOJI_START = "(?:\\p{IsEmoji_Presentation}|\\p{IsEmoji}\\uFE0F)\\p{IsEmoji_Modifier}?";
+    private final static String JOINED_EMOJI = "\\u200D\\p{IsExtended_Pictographic}[\\uFE0F\\p{IsEmoji_Modifier}]?";
+    private final static Pattern EMOJI = Pattern.compile("<a?:\\w+:\\d+>|[\\x{1F1E6}-\\x{1F1FF}]{2}|[0-9#*]\\uFE0F?\\u20E3|" 
+            + EMOJI_START + "(?:" + JOINED_EMOJI + ")*");
     
     // 大文字の割合を数える前に除くもの。カスタム絵文字の名前、メンション、リンクの中の大文字は、書いた人の文ではない
     private final static Pattern NOT_PROSE = Pattern.compile("<a?:\\w+:\\d+>|<[@#][!&]?\\d+>|https?://\\S+");

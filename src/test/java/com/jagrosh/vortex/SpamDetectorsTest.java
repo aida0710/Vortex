@@ -30,6 +30,14 @@ public class SpamDetectorsTest
         assertEquals(1, SpamDetectors.countEmojis("🇯🇵"));
         assertEquals(2, SpamDetectors.countEmojis("<:mochi:123456789012345678> <a:spin:123456789012345678>"));
         assertEquals(1, SpamDetectors.countEmojis("❤️"));
+        assertEquals(1, SpamDetectors.countEmojis("1️⃣"));
+    }
+    
+    @Test
+    public void ordinarySymbolsUsedInJapaneseTextAreNotEmojis()
+    {
+        assertEquals(0, SpamDetectors.countEmojis("★★★★★ ☆ ♪♪ ♡ ♥ © ® ™ ※ → ○ ● ◎ △ ▼ 〒"));
+        assertEquals(0, SpamDetectors.countEmojis("今日は楽しかった♪♪♪ ありがとう★"));
     }
     
     @Test

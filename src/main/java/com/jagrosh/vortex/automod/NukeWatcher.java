@@ -39,7 +39,11 @@ public class NukeWatcher
             ActionType.WEBHOOK_CREATE, ActionType.WEBHOOK_REMOVE, ActionType.EMOJI_DELETE, ActionType.STICKER_DELETE);
     
     private final Vortex vortex;
+    // 1つのサーバーで知らせを出す間隔の下限。知らせが続いてモデレーションログが埋まると、
+    // ケース番号を履歴から探せなくなるので、間を空ける
+    private final static int ALERT_INTERVAL_SECONDS = 600;
     private final RateWindow recentActions = new RateWindow(WINDOW_SECONDS * 1000L);
+    private final RateWindow recentAlerts = new RateWindow(ALERT_INTERVAL_SECONDS * 1000L);
     
     public NukeWatcher(Vortex vortex)
     {
@@ -62,6 +66,9 @@ public class NukeWatcher
         recentActions.reset(actor);
         TextChannel modlog = vortex.getDatabase().settings.getSettings(guild).getModLogChannel(guild);
         if(modlog == null || !modlog.canTalk())
+            return;
+        boolean alertedRecently = recentAlerts.add(guild.getId(), entry.getTimeCreated().toInstant().toEpochMilli(), 1) > 1;
+        if(alertedRecently)
             return;
         Localizer t = vortex.localizer(guild);
         modlog.sendMessage(FormatUtil.filterEveryone(Constants.WARNING + " " + t.text("nukealert.alert", 

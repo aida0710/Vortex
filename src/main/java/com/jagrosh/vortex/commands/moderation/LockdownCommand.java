@@ -24,6 +24,7 @@ import net.dv8tion.jda.api.entities.PermissionOverride;
 import net.dv8tion.jda.api.entities.channel.attribute.IPermissionContainer;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.exceptions.PermissionException;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
@@ -65,7 +66,9 @@ public class LockdownCommand extends ModeratorCommand
             event.reply(Replies.error(t.text("lockdown.unsupportedChannel"))).setEphemeral(true).queue();
             return;
         }
-        if(!event.getGuild().getSelfMember().hasPermission(channel, Permission.MANAGE_PERMISSIONS, Permission.VIEW_CHANNEL))
+        // Discordは、Bot自身がそのチャンネルで持っていない権限の上書きを、Botに変えさせない
+        if(!event.getGuild().getSelfMember().hasPermission(channel, Permission.MANAGE_PERMISSIONS, Permission.VIEW_CHANNEL)
+                || !event.getGuild().getSelfMember().hasPermission(channel, Permission.getPermissions(LockdownPermissions.LOCKED)))
         {
             event.reply(Replies.error(t.text("lockdown.botCannotManage", channel.getAsMention()))).setEphemeral(true).queue();
             return;
@@ -95,13 +98,22 @@ public class LockdownCommand extends ModeratorCommand
         }
         // 先に前の状態を保存する。権限を変えたあとで保存に失敗すると、戻せなくなるため
         vortex.getDatabase().lockdowns.saveLockdown(channel, before);
-        channel.upsertPermissionOverride(event.getGuild().getPublicRole()).deny(LockdownPermissions.LOCKED).reason(audit).queue(
-                done -> event.reply(Replies.success(t.text("lockdown.locked", channel.getAsMention()))).queue(), 
-                failure -> 
-                {
-                    vortex.getDatabase().lockdowns.removeLockdown(channel);
-                    event.reply(Replies.error(t.text("lockdown.failed", channel.getAsMention()))).queue();
-                });
+        Runnable forgetAndReportFailure = () -> 
+        {
+            vortex.getDatabase().lockdowns.removeLockdown(channel);
+            event.reply(Replies.error(t.text("lockdown.failed", channel.getAsMention()))).queue();
+        };
+        try
+        {
+            channel.upsertPermissionOverride(event.getGuild().getPublicRole()).deny(LockdownPermissions.LOCKED).reason(audit).queue(
+                    done -> event.reply(Replies.success(t.text("lockdown.locked", channel.getAsMention()))).queue(), 
+                    failure -> forgetAndReportFailure.run());
+        }
+        catch(PermissionException refusedBeforeSending)
+        {
+            // 権限を変えられなかったのに「ロックダウン中」の記録だけが残ると、解除のときに変えていない権限を書き換えてしまう
+            forgetAndReportFailure.run();
+        }
     }
     
     private void unlock(SlashCommandInteractionEvent event, IPermissionContainer channel, String audit)
@@ -114,13 +126,21 @@ public class LockdownCommand extends ModeratorCommand
             return;
         }
         // ロックダウンで触った権限だけを、ロックダウン前の状態（許可・拒否・指定なし）へ戻す。ほかの権限には触らない
-        channel.upsertPermissionOverride(event.getGuild().getPublicRole())
-                .clear(LockdownPermissions.LOCKED).grant(before.allowedBefore()).deny(before.deniedBefore()).reason(audit).queue(
-                done -> 
-                {
-                    vortex.getDatabase().lockdowns.removeLockdown(channel);
-                    event.reply(Replies.success(t.text("lockdown.unlocked", channel.getAsMention()))).queue();
-                }, 
-                failure -> event.reply(Replies.error(t.text("lockdown.failed", channel.getAsMention()))).queue());
+        try
+        {
+            channel.upsertPermissionOverride(event.getGuild().getPublicRole())
+                    .clear(LockdownPermissions.LOCKED).grant(before.allowedBefore()).deny(before.deniedBefore()).reason(audit).queue(
+                    done -> 
+                    {
+                        vortex.getDatabase().lockdowns.removeLockdown(channel);
+                        event.reply(Replies.success(t.text("lockdown.unlocked", channel.getAsMention()))).queue();
+                    }, 
+                    failure -> event.reply(Replies.error(t.text("lockdown.failed", channel.getAsMention()))).queue());
+        }
+        catch(PermissionException refusedBeforeSending)
+        {
+            // 記録は残す（権限を戻せていないので、あとでもう一度解除できるようにする）
+            event.reply(Replies.error(t.text("lockdown.failed", channel.getAsMention()))).queue();
+        }
     }
 }

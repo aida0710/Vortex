@@ -27,6 +27,7 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot+applications.
 - メッセージの管理、メッセージ履歴を読む、メッセージを送信、埋め込みリンク、ファイルを添付
 - 監査ログを表示
 - メンバーを移動（`/voicemove`と`/voicekick`を使う場合）
+- 権限の管理、公開スレッドの作成、非公開スレッドの作成、スレッドでメッセージを送信、リアクションの追加（`/lockdown`を使う場合）
 
 Botのロールは、処罰の対象にするロールより上に置いてください。Botは、自分のいちばん上のロールより上の人を処罰できません。
 
@@ -44,7 +45,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-ログに`Registered 41 slash commands`のような行が出れば起動しています。データベース、ログ、アバターの控えは、Dockerのボリューム（`vortex-data`、`vortex-logs`、`vortex-avatars`）に保存されます。
+ログに`Registered 45 slash commands`のような行が出れば起動しています。データベース、ログ、アバターの控えは、Dockerのボリューム（`vortex-data`、`vortex-logs`、`vortex-avatars`）に保存されます。
 
 ## Dockerを使わずに起動する
 
