@@ -84,7 +84,7 @@ https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot+applications.
 Discordで`/`を入力すると一覧が出ます。引数の説明は[コマンド一覧](docs/commands.md)にあります。
 
 - 処罰: `/ban` `/silentban` `/softban` `/unban` `/kick` `/mute` `/unmute` `/strike` `/pardon` `/check` `/bans` `/reason`
-- チャンネルの管理: `/clean` `/slowmode` `/raidmode` `/voicemove` `/voicekick` `/announce`
+- チャンネルの管理: `/clean` `/slowmode` `/lockdown` `/raidmode` `/voicemove` `/voicekick` `/announce`
 - 設定: `/settings` `/language` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
 - AutoMod: `/automod` `/filter` `/ignore` `/invitewhitelist`
 - ツール: `/audit` `/lookup` `/dehoist` `/export` `/inviteprune` `/reload`

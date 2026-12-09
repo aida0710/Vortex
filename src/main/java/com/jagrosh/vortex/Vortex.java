@@ -136,6 +136,7 @@ public class Vortex
         commands.add(new ReasonCommand(vortex));
         commands.add(new RaidModeCommand(vortex));
         commands.add(new SlowmodeCommand(vortex));
+        commands.add(new LockdownCommand(vortex));
         commands.add(new VoiceKickCommand(vortex));
         commands.add(new VoiceMoveCommand(vortex));
         commands.add(new SettingsCommand(vortex));
