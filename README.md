@@ -25,7 +25,6 @@
 
 ```sh
 DISCORD_BOT_TOKEN=Botのトークン
-VORTEX_OWNER_ID=自分のユーザーID
 ```
 
 ```sh
@@ -55,7 +54,6 @@ java -jar target/Vortex-2.4-jar-with-dependencies.jar
 
 ```hocon
 bot-token = "Botのトークン"
-owner-id = "自分のユーザーID"
 ```
 
 データベースはH2で、既定では`./data/vortex-db`に作られます。

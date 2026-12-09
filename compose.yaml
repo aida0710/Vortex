@@ -1,11 +1,10 @@
-# 起動: DISCORD_BOT_TOKEN と VORTEX_OWNER_ID を書いた .env を隣に置いて `docker compose up -d`
+# 起動: DISCORD_BOT_TOKEN を書いた .env を隣に置いて `docker compose up -d`
 services:
   vortex:
     build: .
     restart: unless-stopped
     environment:
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
-      VORTEX_OWNER_ID: ${VORTEX_OWNER_ID:-}
       # Botが返す文の既定の言語（ja か en）
       VORTEX_DEFAULT_LANGUAGE: ${VORTEX_DEFAULT_LANGUAGE:-ja}
       # Webの設定画面（使うときだけ .env に書く）

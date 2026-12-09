@@ -177,7 +177,7 @@ public class ToolCommands
         @Override
         public SlashCommandData data()
         {
-            return guildCommand("reload", "Reloads a list file (bot owner only)")
+            return guildCommand("reload", "Reloads a list file (administrators only)")
                     .addOptions(new OptionData(OptionType.STRING, LIST_OPTION, "List to reload", true)
                             .addChoice("Referral domains", "ref").addChoice("Safe domains", "safe").addChoice("Copypastas", "copy"));
         }
@@ -185,7 +185,8 @@ public class ToolCommands
         @Override
         public boolean isAllowed(SlashCommandInteractionEvent event)
         {
-            return event.getUser().getId().equals(vortex.getConfig().getString("owner-id"));
+            // 一覧はBot全体で共有するので、サーバーの設定を変えられる人（サーバー管理）より絞って、管理者だけにする
+            return event.getMember().hasPermission(Permission.ADMINISTRATOR);
         }
 
         @Override

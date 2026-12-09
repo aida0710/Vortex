@@ -37,7 +37,6 @@ Botのロールは、処罰の対象にするロールより上に置いてく�
 
 ```sh
 DISCORD_BOT_TOKEN=Botのトークン
-VORTEX_OWNER_ID=自分のユーザーID
 ```
 
 ```sh
@@ -84,7 +83,6 @@ java -jar target/Vortex-2.4-jar-with-dependencies.jar
 
 ```hocon
 bot-token = "Botのトークン"
-owner-id = "自分のユーザーID"
 ```
 
 ## 設定項目
@@ -92,7 +90,6 @@ owner-id = "自分のユーザーID"
 | `application.conf`のキー | 環境変数 | 既定 | 内容 |
 |---|---|---|---|
 | `bot-token` | `DISCORD_BOT_TOKEN` | なし | Botのトークン。必須 |
-| `owner-id` | `VORTEX_OWNER_ID` | なし | Botの持ち主のユーザーID。`/reload`を使える人 |
 | `default-language` | `VORTEX_DEFAULT_LANGUAGE` | `ja` | Botが返す文の既定の言語（`ja`か`en`）。サーバーごとに`/language`で変えられる |
 | `database.host` | なし | `./data/vortex-db` | H2のデータベースのファイル（拡張子なし） |
 | `url-resolver.active` | なし | `false` | 短縮URLなどの転送先を調べる機能 |
@@ -107,7 +104,7 @@ owner-id = "自分のユーザーID"
 
 ## 検査に使う一覧
 
-`lists/`のファイルは、AutoModが使う一覧です。書き換えたら、Botの持ち主が`/reload`を実行すると読み込み直されます。
+`lists/`のファイルは、AutoModが使う一覧です。書き換えたら、サーバーの管理者が`/reload`を実行すると読み込み直されます。
 
 - `referral_domains.txt`: リファラルリンク・詐欺サイトとして扱うドメイン
 - `copypastas.txt`: コピペとして扱う文
