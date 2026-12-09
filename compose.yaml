@@ -13,6 +13,8 @@ services:
       VORTEX_WEB_PUBLIC_URL: ${VORTEX_WEB_PUBLIC_URL:-http://localhost:8080}
       DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      # 手前のリバースプロキシの段数（認証ページで利用者のIPアドレスを読むのに使う）
+      VORTEX_WEB_TRUSTED_PROXIES: ${VORTEX_WEB_TRUSTED_PROXIES:-1}
     ports:
       # 外には直接開けない。HTTPSを終端するリバースプロキシから中継する
       - "127.0.0.1:8080:8080"

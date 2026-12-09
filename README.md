@@ -87,7 +87,7 @@ Discordで`/`を入力すると一覧が出ます。引数の説明は[コマン
 - チャンネルの管理: `/clean` `/slowmode` `/lockdown` `/raidmode` `/voicemove` `/voicekick` `/announce`
 - 設定: `/settings` `/language` `/log` `/timezone` `/modrole` `/muterole` `/punishment` `/setup`
 - AutoMod: `/automod` `/filter` `/ignore` `/invitewhitelist`
-- 守りの設定: `/joingate` `/honeypot` `/nukealert` `/botgate`
+- 守りの設定: `/joingate` `/honeypot` `/nukealert` `/botgate` `/verification`
 - ツール: `/audit` `/lookup` `/backup` `/dehoist` `/export` `/inviteprune` `/reload`
 - 情報: `/about` `/ping` `/serverinfo` `/userinfo` `/roleinfo`
 

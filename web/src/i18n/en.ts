@@ -27,6 +27,22 @@ export const en: Catalog = {
     save: 'Save',
     saving: 'Saving…',
   },
+  verify: {
+    title: (guildName: string) => `Verification for ${guildName}`,
+    lead: 'Log in with Discord to receive the role on this server.',
+    button: 'Log in with Discord to verify',
+    privacy: (days: number) =>
+      `We only receive your username and avatar from Discord. To find duplicate accounts, we keep a record derived from your IP address and this browser for ${days} days. The IP address itself is not stored.`,
+    notFound: 'The verification page of this server was not found.',
+    outcomes: {
+      verified: 'You are verified. You can go back to Discord.',
+      disabled: 'This server is not accepting verification right now.',
+      notMember: 'You are not a member of this server. Join the server first, then try again.',
+      sameDevice: 'Another account has already been verified in this browser. Please contact the server admins.',
+      bannedAlt: 'Verification failed. Please contact the server admins.',
+      failed: 'Verification failed. Please try again later.',
+    },
+  },
   credits: {
     basedOn: 'Based on:',
     icon: 'Icon:',

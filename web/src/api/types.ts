@@ -56,6 +56,16 @@ export type SpamRuleName = (typeof SPAM_RULES)[number];
 export type SpamRuleSetting = { limit: number; strikes: number };
 export type SpamRules = Record<SpamRuleName, SpamRuleSetting>;
 
+/** 認証ページに出す情報 */
+export type VerificationInfo = {
+  guildName: string;
+  iconUrl: string | null;
+  /** このサーバーで認証が有効か */
+  enabled: boolean;
+  /** 認証の記録を残す日数 */
+  retentionDays: number;
+};
+
 export type GuildConfig = {
   guild: GuildSummary;
   channels: ChannelOption[];

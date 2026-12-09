@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.config;
 
+import java.util.EnumSet;
 import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.SpamRule;
@@ -325,6 +326,35 @@ public class GuildConfigService
             return new SpamRuleSetting(0, setting.strikes());
         requireRange("spamLimit", setting.limit(), rule.minLimit, rule.maxLimit);
         return setting;
+    }
+    
+    // ---- 認証
+    
+    // 認証に通った人の誰でも受け取れるロールに、持たせてはいけない権限
+    private final static Set<Permission> PERMISSIONS_NOT_FOR_VERIFIED_ROLE = EnumSet.of(Permission.ADMINISTRATOR, Permission.MANAGE_SERVER, 
+            Permission.MANAGE_CHANNEL, Permission.MANAGE_ROLES, Permission.MANAGE_WEBHOOKS, Permission.BAN_MEMBERS, Permission.KICK_MEMBERS, 
+            Permission.MODERATE_MEMBERS, Permission.MESSAGE_MANAGE, Permission.MANAGE_THREADS, Permission.NICKNAME_MANAGE, 
+            Permission.MESSAGE_MENTION_EVERYONE, Permission.VIEW_AUDIT_LOGS);
+    
+    /**
+     * @param role 認証に通った人に付けるロール。nullなら認証を無効にする
+     */
+    public void setVerificationRole(Guild guild, Role role)
+    {
+        if(role == null)
+        {
+            vortex.getDatabase().verificationRoles.setRoleId(guild, 0L);
+            return;
+        }
+        if(!vortex.getWebConfig().enabled())
+            throw new InvalidSettingException("verificationNeedsWeb");
+        if(role.isPublicRole() || role.isManaged())
+            throw new InvalidSettingException("verificationRoleNotAssignable", role.getName());
+        if(!guild.getSelfMember().canInteract(role))
+            throw new InvalidSettingException("verificationRoleAboveBot", role.getName());
+        if(PERMISSIONS_NOT_FOR_VERIFIED_ROLE.stream().anyMatch(role::hasPermission))
+            throw new InvalidSettingException("verificationRoleTooPowerful", role.getName());
+        vortex.getDatabase().verificationRoles.setRoleId(guild, role.getIdLong());
     }
     
     // ---- 処罰

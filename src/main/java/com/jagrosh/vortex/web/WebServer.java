@@ -63,6 +63,7 @@ public class WebServer
     private final SessionStore sessions = new SessionStore();
     private final DiscordOAuth oauth;
     private final GuildConfigApi api;
+    private final VerificationRoutes verification;
     
     public WebServer(Vortex vortex, WebConfig config)
     {
@@ -70,6 +71,7 @@ public class WebServer
         this.config = config;
         this.oauth = new DiscordOAuth(config);
         this.api = new GuildConfigApi(vortex);
+        this.verification = new VerificationRoutes(vortex, config, oauth, sessions::randomToken);
     }
     
     public void start()
@@ -89,6 +91,8 @@ public class WebServer
             
             javalin.routes.get("/auth/login", this::login);
             javalin.routes.get("/auth/callback", this::callback);
+            javalin.routes.get("/auth/verify", context -> verification.start(context, STATE_COOKIE, STATE_LIFETIME_SECONDS));
+            javalin.routes.get("/verify-info/{guildId}", verification::info);
             javalin.routes.post("/auth/logout", this::logout);
             
             javalin.routes.before("/api/*", this::authenticate);
@@ -150,6 +154,11 @@ public class WebServer
             context.redirect("/?login=failed");
             return;
         }
+        if(expectedState.startsWith(VerificationRoutes.STATE_PREFIX))
+        {
+            verification.finish(context, code, expectedState);
+            return;
+        }
         try
         {
             User user = oauth.fetchUser(code);
@@ -174,6 +183,14 @@ public class WebServer
     }
     
     private Cookie cookie(String name, String value, int maxAgeSeconds)
+    {
+        return cookie(config, name, value, maxAgeSeconds);
+    }
+    
+    /**
+     * @return JavaScriptから読めず、ほかのサイトからのリクエストには付かないCookie
+     */
+    static Cookie cookie(WebConfig config, String name, String value, int maxAgeSeconds)
     {
         return new Cookie(name, value, "/", maxAgeSeconds, config.isHttps(), true, null, SameSite.LAX);
     }

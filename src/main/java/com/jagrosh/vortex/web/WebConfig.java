@@ -22,8 +22,11 @@ import com.typesafe.config.Config;
  *
  * @param publicUrl       利用者がブラウザで開くURL（末尾の / なし）。Discordログインの戻り先はここに /auth/callback を足したもの
  * @param staticDirectory ビルドした画面のファイル（index.html など）を置いたディレクトリ
+ *
+ * @param trustedProxies 手前に置いているリバースプロキシの段数。利用者のIPアドレスを X-Forwarded-For から読むのに使う（認証ページ）
  */
-public record WebConfig(boolean enabled, int port, String publicUrl, String clientId, String clientSecret, String staticDirectory)
+public record WebConfig(boolean enabled, int port, String publicUrl, String clientId, String clientSecret, String staticDirectory,
+        int trustedProxies)
 {
     public static WebConfig from(Config config)
     {
@@ -31,7 +34,7 @@ public record WebConfig(boolean enabled, int port, String publicUrl, String clie
         return new WebConfig(config.getBoolean("web.enabled"), config.getInt("web.port"),
                 publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl,
                 config.getString("web.discord-client-id"), config.getString("web.discord-client-secret"),
-                config.getString("web.static-directory"));
+                config.getString("web.static-directory"), config.getInt("web.trusted-proxies"));
     }
     
     public String redirectUri()

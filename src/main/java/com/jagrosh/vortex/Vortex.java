@@ -18,6 +18,8 @@ package com.jagrosh.vortex;
 import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.automod.BotGate;
 import com.jagrosh.vortex.backup.BackupStore;
+import com.jagrosh.vortex.verification.VerificationHasher;
+import com.jagrosh.vortex.verification.VerificationService;
 import java.nio.file.Path;
 import com.jagrosh.vortex.automod.NukeWatcher;
 import com.jagrosh.vortex.automod.StrikeHandler;
@@ -63,6 +65,10 @@ public class Vortex
 {
     // サーバーの構成の控えを置く場所。データベースと同じ data ディレクトリ（Dockerではボリューム）の中
     private final static Path BACKUP_DIRECTORY = Path.of("data", "backups");
+    // 認証の記録のハッシュに使う鍵。データベースのファイルとは別に置く
+    private final static Path VERIFICATION_KEY_FILE = Path.of("data", "verification.key");
+    // 期限の過ぎた認証の記録を消す間隔
+    private final static int VERIFICATION_CLEANUP_HOURS = 24;
     
     private final static String CONFIG_FILE = "application.conf";
     // 定期処理とリンク解決に使うスレッド数。AutoModのリンク解決が同時に走っても詰まらない程度
@@ -83,6 +89,8 @@ public class Vortex
     private final NukeWatcher nukeWatcher;
     private final BotGate botGate;
     private final BackupStore backupStore;
+    private final VerificationService verification;
+    private final WebConfig webConfig;
     private final ModerationService moderation;
     private final GuildConfigService guildConfig;
     private final Messages messageCatalog = new Messages();
@@ -110,6 +118,8 @@ public class Vortex
         nukeWatcher = new NukeWatcher(this);
         botGate = new BotGate(this);
         backupStore = new BackupStore(BACKUP_DIRECTORY);
+        verification = new VerificationService(this, VerificationHasher.withKeyFile(VERIFICATION_KEY_FILE));
+        webConfig = WebConfig.from(config);
         moderation = new ModerationService(this);
         guildConfig = new GuildConfigService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
@@ -125,10 +135,10 @@ public class Vortex
                 .build();
         
         modlog.start();
-        WebConfig webConfig = WebConfig.from(config);
         if(webConfig.enabled())
             new WebServer(this, webConfig).start();
         
+        threadpool.scheduleWithFixedDelay(verification::deleteExpiredRecords, 0, VERIFICATION_CLEANUP_HOURS, TimeUnit.HOURS);
         threadpool.scheduleWithFixedDelay(() -> database.tempbans.checkUnbans(shards), 0, UNBAN_CHECK_MINUTES, TimeUnit.MINUTES);
         threadpool.scheduleWithFixedDelay(() -> database.tempmutes.checkUnmutes(shards, database.settings), 0, UNMUTE_CHECK_SECONDS, TimeUnit.SECONDS);
         threadpool.scheduleWithFixedDelay(() -> database.tempslowmodes.checkSlowmode(shards), 0, UNMUTE_CHECK_SECONDS, TimeUnit.SECONDS);
@@ -172,6 +182,7 @@ public class Vortex
         commands.addAll(InfoCommands.all(vortex));
         commands.add(new LanguageCommand(vortex));
         commands.addAll(ProtectionCommands.all(vortex));
+        commands.add(new VerificationCommand(vortex));
         return commands;
     }
     
@@ -229,6 +240,19 @@ public class Vortex
     public BackupStore getBackupStore()
     {
         return backupStore;
+    }
+    
+    public VerificationService getVerificationService()
+    {
+        return verification;
+    }
+    
+    /**
+     * @return Webの設定画面と認証ページの設定
+     */
+    public WebConfig getWebConfig()
+    {
+        return webConfig;
     }
     
     public ModerationService getModerationService()

@@ -21,6 +21,7 @@ import com.jagrosh.vortex.database.Database;
 import com.jagrosh.vortex.database.managers.GuildToggleManager.GuildToggle;
 import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import net.dv8tion.jda.api.entities.Guild;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -87,6 +88,29 @@ public class DatabaseTest
         
         database.toggles.setEnabled(guild, GuildToggle.BOT_GATE, false);
         assertFalse(database.toggles.isEnabled(guild, GuildToggle.BOT_GATE));
+        database.shutdown();
+    }
+    
+    @Test
+    public void verificationRecordsFindOtherUsersAndExpire() throws Exception
+    {
+        Database database = new Database("mem:vortex-verifications", "sa", "");
+        String address = "a".repeat(64), device = "b".repeat(64), otherDevice = "c".repeat(64);
+        database.verificationRecords.save(1L, 100L, address, device, 1000L);
+        database.verificationRecords.save(1L, 200L, address, otherDevice, 2000L);
+        database.verificationRecords.save(1L, 300L, null, otherDevice, 3000L);
+        
+        assertEquals(List.of(200L), database.verificationRecords.otherUsersWithAddress(1L, 100L, address));
+        assertEquals(List.of(), database.verificationRecords.otherUsersWithDevice(1L, 100L, device));
+        assertEquals(List.of(300L), database.verificationRecords.otherUsersWithDevice(1L, 200L, otherDevice));
+        // 別のサーバーの記録、アドレスを記録しなかった人、形のおかしいハッシュとは一致しない
+        assertEquals(List.of(), database.verificationRecords.otherUsersWithAddress(2L, 100L, address));
+        assertEquals(List.of(), database.verificationRecords.otherUsersWithAddress(1L, 100L, null));
+        assertEquals(List.of(), database.verificationRecords.otherUsersWithAddress(1L, 100L, "' OR '1'='1"));
+        
+        database.verificationRecords.deleteOlderThan(2500L);
+        assertEquals(List.of(), database.verificationRecords.otherUsersWithAddress(1L, 100L, address));
+        assertEquals(List.of(300L), database.verificationRecords.otherUsersWithDevice(1L, 999L, otherDevice));
         database.shutdown();
     }
     

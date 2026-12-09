@@ -45,7 +45,7 @@ docker compose up -d
 docker compose logs -f
 ```
 
-ログに`Registered 45 slash commands`のような行が出れば起動しています。データベース、ログ、アバターの控えは、Dockerのボリューム（`vortex-data`、`vortex-logs`、`vortex-avatars`）に保存されます。
+ログに`Registered 48 slash commands`のような行が出れば起動しています。データベース、ログ、アバターの控えは、Dockerのボリューム（`vortex-data`、`vortex-logs`、`vortex-avatars`）に保存されます。
 
 ## Dockerを使わずに起動する
 
@@ -75,6 +75,7 @@ owner-id = "自分のユーザーID"
 | `web.public-url` | `VORTEX_WEB_PUBLIC_URL` | `http://localhost:8080` | 利用者がブラウザで開くURL |
 | `web.discord-client-id` | `DISCORD_APPLICATION_ID` | なし | Application ID |
 | `web.discord-client-secret` | `DISCORD_CLIENT_SECRET` | なし | Developer Portalの「OAuth2」ページのClient Secret |
+| `web.trusted-proxies` | `VORTEX_WEB_TRUSTED_PROXIES` | `0`（`compose.yaml`では`1`） | 手前のリバースプロキシの段数。[認証ページ](web.md)でIPアドレスを読むのに使う |
 
 全部の項目と説明は[`reference.conf`](https://github.com/aida0710/mochi-vortex/blob/master/src/main/resources/reference.conf)にあります。
 
@@ -111,4 +112,4 @@ docker compose start
 
 サーバーごとの設定は、`/export`でJSONファイルとしても取り出せます。
 
-`/backup`で作った、サーバーの構成の控えは、同じボリュームの`data/backups/`にあります。
+`/backup`で作った、サーバーの構成の控えは、同じボリュームの`data/backups/`にあります。認証の記録のハッシュに使う鍵は`data/verification.key`です。鍵を失うと、それまでの認証の記録と照合できなくなります。

@@ -8,6 +8,7 @@ import type {
   Punishment,
   SpamRules,
   User,
+  VerificationInfo,
 } from './types';
 
 /** サーバーが断ったリクエスト。message は利用者に見せる文 */
@@ -74,6 +75,10 @@ export async function fetchSessionUser(): Promise<User | null> {
 
 export function logout(): Promise<void> {
   return request<void>('/auth/logout', { method: 'POST', headers: CSRF_HEADER });
+}
+
+export function fetchVerificationInfo(guildId: string): Promise<VerificationInfo> {
+  return request<VerificationInfo>(`/verify-info/${guildId}`);
 }
 
 export function fetchGuilds(): Promise<GuildSummary[]> {

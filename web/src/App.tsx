@@ -4,6 +4,7 @@ import { GuildListPage } from './pages/GuildListPage';
 import { LoginPage } from './pages/LoginPage';
 import { AutomodPage } from './pages/settings/AutomodPage';
 import { SpamRulesPage } from './pages/settings/SpamRulesPage';
+import { VerifyPage } from './pages/VerifyPage';
 import { FiltersPage } from './pages/settings/FiltersPage';
 import { IgnoresPage } from './pages/settings/IgnoresPage';
 import { InviteWhitelistPage } from './pages/settings/InviteWhitelistPage';
@@ -16,6 +17,16 @@ import { SiteHeader } from './ui/SiteHeader';
 import { useI18n } from './i18n/I18nContext';
 
 export function App() {
+  return (
+    <Routes>
+      {/* 認証ページは、設定画面にログインしていない人が開く */}
+      <Route path="/verify/:guildId" element={<VerifyPage />} />
+      <Route path="*" element={<SettingsApp />} />
+    </Routes>
+  );
+}
+
+function SettingsApp() {
   const session = useSessionUser();
   const { t } = useI18n();
 
