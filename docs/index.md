@@ -1,4 +1,4 @@
-# Vortexのドキュメント
+# Vortex
 
 Vortexは、Discordのサーバーを荒らしから守り、モデレーションの作業を軽くするBotです。
 

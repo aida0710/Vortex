@@ -16,6 +16,7 @@
 | `src/main/resources/command_descriptions_ja.properties` | コマンドの説明の日本語訳 |
 | `web/` | 設定画面（React、Vite、TypeScript） |
 | `lists/` | AutoModが使うドメインとコピペの一覧 |
+| `docs/` | ドキュメント（Markdown、VitePress） |
 
 ## ビルドとテスト
 
@@ -27,6 +28,16 @@ docker build -t vortex . # 上の全部を含むイメージを作る
 ```
 
 設定画面の開発中は、`web/`で`npm run dev`を実行します。APIは`localhost:8080`のBotへ中継されます。
+
+## ドキュメント
+
+`docs/`のMarkdownは、GitHubでそのまま読めるほか、[VitePress](https://vitepress.dev/)の標準テーマでサイトにできます。
+
+```sh
+cd docs && npm ci
+npm run dev      # 手元で開く
+npm run build    # docs/.vitepress/dist に作る
+```
 
 ## コマンドを足す
 

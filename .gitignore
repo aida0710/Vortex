@@ -13,3 +13,8 @@ nb*.xml
 
 # 確認用の画像など
 artifacts/
+
+# ドキュメントのサイト（VitePress）
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/

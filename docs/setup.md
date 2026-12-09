@@ -75,7 +75,7 @@ owner-id = "自分のユーザーID"
 | `web.discord-client-id` | `DISCORD_APPLICATION_ID` | なし | Application ID |
 | `web.discord-client-secret` | `DISCORD_CLIENT_SECRET` | なし | Developer Portalの「OAuth2」ページのClient Secret |
 
-全部の項目と説明は[`reference.conf`](../src/main/resources/reference.conf)にあります。
+全部の項目と説明は[`reference.conf`](https://github.com/aida0710/Vortex/blob/master/src/main/resources/reference.conf)にあります。
 
 ## 検査に使う一覧
 
