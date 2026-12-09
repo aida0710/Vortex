@@ -30,6 +30,8 @@ import com.jagrosh.vortex.logging.BasicLogger;
 import com.jagrosh.vortex.logging.MessageCache;
 import com.jagrosh.vortex.logging.ModLogger;
 import com.jagrosh.vortex.moderation.ModerationService;
+import com.jagrosh.vortex.web.WebConfig;
+import com.jagrosh.vortex.web.WebServer;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import java.io.File;
@@ -101,6 +103,9 @@ public class Vortex
                 .build();
         
         modlog.start();
+        WebConfig webConfig = WebConfig.from(config);
+        if(webConfig.enabled())
+            new WebServer(this, webConfig).start();
         
         threadpool.scheduleWithFixedDelay(() -> database.tempbans.checkUnbans(shards), 0, UNBAN_CHECK_MINUTES, TimeUnit.MINUTES);
         threadpool.scheduleWithFixedDelay(() -> database.tempmutes.checkUnmutes(shards, database.settings), 0, UNMUTE_CHECK_SECONDS, TimeUnit.SECONDS);
