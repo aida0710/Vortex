@@ -18,10 +18,9 @@ package com.jagrosh.vortex.commands.settings;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
-import com.jagrosh.vortex.database.managers.GuildSettingsDataManager;
-import com.jagrosh.vortex.database.managers.GuildSettingsDataManager.GuildSettings;
-import java.util.Arrays;
-import net.dv8tion.jda.api.Permission;
+import com.jagrosh.vortex.config.GuildConfigService;
+import com.jagrosh.vortex.config.GuildConfigService.LogType;
+import com.jagrosh.vortex.config.InvalidSettingException;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
@@ -39,61 +38,6 @@ public class LogChannelCommand extends AdminCommand
     private final static String TYPE_OPTION = "type";
     private final static String CHANNEL_OPTION = "channel";
     private final static String OFF_OPTION = "off";
-    // Botがログを書くのに、出力先のチャンネルで必要な権限
-    private final static Permission[] LOG_CHANNEL_PERMISSIONS = {Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, 
-            Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_HISTORY};
-    private final static String MISSING_PERMISSIONS = "I am missing the necessary permissions "
-            + "(View Channel, Send Messages, Embed Links, Attach Files, and Read Message History) in %s!";
-    
-    /**
-     * ログの種類。
-     */
-    private enum LogType
-    {
-        MOD("mod", "Moderation Logs"),
-        MESSAGE("message", "Message Logs"),
-        SERVER("server", "Server Logs"),
-        VOICE("voice", "Voice Logs"),
-        AVATAR("avatar", "Avatar Logs");
-        
-        private final String key, title;
-        
-        LogType(String key, String title)
-        {
-            this.key = key;
-            this.title = title;
-        }
-        
-        private static LogType of(String key)
-        {
-            return Arrays.stream(values()).filter(type -> type.key.equals(key)).findFirst().orElseThrow();
-        }
-        
-        private TextChannel currentChannel(GuildSettings settings, Guild guild)
-        {
-            return switch(this)
-            {
-                case MOD -> settings.getModLogChannel(guild);
-                case MESSAGE -> settings.getMessageLogChannel(guild);
-                case SERVER -> settings.getServerLogChannel(guild);
-                case VOICE -> settings.getVoiceLogChannel(guild);
-                case AVATAR -> settings.getAvatarLogChannel(guild);
-            };
-        }
-        
-        private void setChannel(GuildSettingsDataManager settings, Guild guild, TextChannel channel)
-        {
-            switch(this)
-            {
-                case MOD -> settings.setModLogChannel(guild, channel);
-                case MESSAGE -> settings.setMessageLogChannel(guild, channel);
-                case SERVER -> settings.setServerLogChannel(guild, channel);
-                case VOICE -> settings.setVoiceLogChannel(guild, channel);
-                case AVATAR -> settings.setAvatarLogChannel(guild, channel);
-            }
-        }
-    }
-    
     public LogChannelCommand(Vortex vortex)
     {
         super(vortex);
@@ -116,44 +60,34 @@ public class LogChannelCommand extends AdminCommand
     public void execute(SlashCommandInteractionEvent event)
     {
         Guild guild = event.getGuild();
+        GuildConfigService config = vortex.getGuildConfigService();
         LogType type = LogType.of(event.getOption(TYPE_OPTION, OptionMapping::getAsString));
         TextChannel channel = event.getOption(CHANNEL_OPTION, option -> option.getAsChannel().asTextChannel());
         boolean off = event.getOption(OFF_OPTION, false, OptionMapping::getAsBoolean);
-        if(off)
-        {
-            type.setChannel(vortex.getDatabase().settings, guild, null);
-            event.reply(Replies.success(type.title + " will not be sent")).queue();
-            return;
-        }
-        if(channel == null)
+        if(!off && channel == null)
         {
             event.reply(currentState(type, guild)).queue();
             return;
         }
-        if(!guild.getSelfMember().hasPermission(channel, LOG_CHANNEL_PERMISSIONS))
+        try
         {
-            event.reply(Replies.error(String.format(MISSING_PERMISSIONS, channel.getAsMention()))).queue();
-            return;
+            config.setLogChannel(guild, type, off ? null : channel);
+            event.reply(Replies.success(off ? type.title + " will not be sent" : type.title + " will now be sent in " + channel.getAsMention())).queue();
         }
-        if(type == LogType.MOD && !guild.getSelfMember().hasPermission(Permission.VIEW_AUDIT_LOGS))
+        catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error("I need the View Audit Log permission to write Moderation Logs.")).queue();
-            return;
+            event.reply(Replies.error(invalid.getMessage())).queue();
         }
-        type.setChannel(vortex.getDatabase().settings, guild, channel);
-        if(type == LogType.MOD)
-            vortex.getModLogger().setNeedUpdate(guild);
-        event.reply(Replies.success(type.title + " will now be sent in " + channel.getAsMention())).queue();
     }
     
     private String currentState(LogType type, Guild guild)
     {
-        TextChannel current = type.currentChannel(vortex.getDatabase().settings.getSettings(guild), guild);
+        TextChannel current = vortex.getGuildConfigService().logChannel(guild, type);
         if(current == null)
             return Replies.warning(type.title + " are not currently enabled on the server. Please include a channel.");
         String state = Replies.success(type.title + " are currently being sent in " + current.getAsMention());
-        if(!guild.getSelfMember().hasPermission(current, LOG_CHANNEL_PERMISSIONS))
-            state += "\n" + Replies.warning(String.format(MISSING_PERMISSIONS, current.getAsMention()));
+        if(!guild.getSelfMember().hasPermission(current, GuildConfigService.LOG_CHANNEL_PERMISSIONS))
+            state += "\n" + Replies.warning("I am missing some of the permissions I need in " + current.getAsMention() + "!");
         return state;
     }
 }

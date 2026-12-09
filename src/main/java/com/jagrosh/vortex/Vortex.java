@@ -22,6 +22,7 @@ import com.jagrosh.vortex.commands.SlashCommand;
 import com.jagrosh.vortex.commands.automod.*;
 import com.jagrosh.vortex.commands.general.InfoCommands;
 import com.jagrosh.vortex.commands.tools.*;
+import com.jagrosh.vortex.config.GuildConfigService;
 import com.jagrosh.vortex.commands.moderation.*;
 import com.jagrosh.vortex.commands.settings.*;
 import com.jagrosh.vortex.database.Database;
@@ -67,6 +68,7 @@ public class Vortex
     private final AutoMod automod;
     private final StrikeHandler strikehandler;
     private final ModerationService moderation;
+    private final GuildConfigService guildConfig;
     private final Config config;
     
     public Vortex() throws Exception
@@ -85,6 +87,7 @@ public class Vortex
         automod = new AutoMod(this, config);
         strikehandler = new StrikeHandler(this);
         moderation = new ModerationService(this);
+        guildConfig = new GuildConfigService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
                 .setMemberCachePolicy(MemberCachePolicy.ALL)
                 .enableCache(CacheFlag.MEMBER_OVERRIDES, CacheFlag.VOICE_STATE)
@@ -180,6 +183,11 @@ public class Vortex
     public ModerationService getModerationService()
     {
         return moderation;
+    }
+    
+    public GuildConfigService getGuildConfigService()
+    {
+        return guildConfig;
     }
     
     public Config getConfig()

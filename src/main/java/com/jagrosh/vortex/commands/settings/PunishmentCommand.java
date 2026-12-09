@@ -19,6 +19,8 @@ import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.config.GuildConfigService.Punishment;
+import com.jagrosh.vortex.config.InvalidSettingException;
 import com.jagrosh.vortex.database.managers.PunishmentManager;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.OtherUtil;
@@ -71,39 +73,45 @@ public class PunishmentCommand extends AdminCommand
         String timeText = event.getOption(TIME_OPTION, OptionMapping::getAsString);
         
         String message;
-        if(actionName.equals(NONE))
+        try
         {
-            vortex.getDatabase().actions.removeAction(guild, strikes);
-            message = "No action will be taken on `"+strikes+"` strikes.";
+            if(actionName.equals(NONE))
+            {
+                vortex.getGuildConfigService().removePunishment(guild, strikes);
+                message = "No action will be taken on `"+strikes+"` strikes.";
+            }
+            else
+            {
+                Action action = Action.valueOf(actionName);
+                int minutes = minutesOf(action, timeText);
+                vortex.getGuildConfigService().setPunishment(guild, new Punishment(strikes, action, minutes));
+                message = "Users will now be `"+action.getVerb()+"` "+(minutes>0 ? "for "+FormatUtil.secondsToTime(minutes*(long)SECONDS_PER_MINUTE)+" " : "")
+                        +"upon reaching `"+strikes+"` strikes.";
+            }
         }
-        else
+        catch(InvalidSettingException invalid)
         {
-            if(vortex.getDatabase().actions.getAllPunishments(guild).size() >= PunishmentManager.MAX_SET)
-            {
-                event.reply(Replies.error("This server already has "+PunishmentManager.MAX_SET+" punishments set up; please remove some before adding more.")).queue();
-                return;
-            }
-            Action action = Action.valueOf(actionName);
-            boolean timed = action == Action.MUTE || action == Action.BAN;
-            int minutes = 0;
-            if(timed && timeText != null)
-            {
-                int seconds = OtherUtil.parseTime(timeText);
-                if(seconds <= 0)
-                {
-                    event.reply(Replies.error("Invalid time!")).setEphemeral(true).queue();
-                    return;
-                }
-                minutes = seconds / SECONDS_PER_MINUTE;
-            }
-            vortex.getDatabase().actions.setAction(guild, strikes, action, minutes);
-            message = "Users will now be `"+action.getVerb()+"` "+(minutes>0 ? "for "+FormatUtil.secondsToTime(minutes*(long)SECONDS_PER_MINUTE)+" " : "")
-                    +"upon reaching `"+strikes+"` strikes.";
+            event.reply(Replies.error(invalid.getMessage())).queue();
+            return;
         }
         event.reply(Replies.success(message))
                 .setEmbeds(new EmbedBuilder().setColor(guild.getSelfMember().getColor())
                         .addField(vortex.getDatabase().actions.getAllPunishmentsDisplay(guild))
                         .build())
                 .queue();
+    }
+    
+    /**
+     * @return 期間（分）。期間を取らない処罰と、期間の指定が無いときは0
+     */
+    private static int minutesOf(Action action, String timeText)
+    {
+        boolean timed = action == Action.MUTE || action == Action.BAN;
+        if(!timed || timeText == null)
+            return 0;
+        int seconds = OtherUtil.parseTime(timeText);
+        if(seconds <= 0)
+            throw new InvalidSettingException("Invalid time!");
+        return Math.max(1, seconds / SECONDS_PER_MINUTE);
     }
 }

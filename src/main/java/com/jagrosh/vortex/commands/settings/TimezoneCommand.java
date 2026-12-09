@@ -19,7 +19,7 @@ import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
-import java.time.DateTimeException;
+import com.jagrosh.vortex.config.InvalidSettingException;
 import java.time.ZoneId;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -48,22 +48,14 @@ public class TimezoneCommand extends AdminCommand
     @Override
     public void execute(SlashCommandInteractionEvent event)
     {
-        String zone = event.getOption(ZONE_OPTION, OptionMapping::getAsString);
-        if(zone == null)
-        {
-            vortex.getDatabase().settings.setTimezone(event.getGuild(), null);
-            event.reply(Replies.success("The log timezone has been reset.")).queue();
-            return;
-        }
         try
         {
-            ZoneId newZone = ZoneId.of(zone);
-            vortex.getDatabase().settings.setTimezone(event.getGuild(), newZone);
-            event.reply(Replies.success("The log timezone has been set to `"+newZone.getId()+"`")).queue();
+            ZoneId zone = vortex.getGuildConfigService().setTimezone(event.getGuild(), event.getOption(ZONE_OPTION, OptionMapping::getAsString));
+            event.reply(Replies.success(zone == null ? "The log timezone has been reset." : "The log timezone has been set to `"+zone.getId()+"`")).queue();
         }
-        catch(DateTimeException invalidZone)
+        catch(InvalidSettingException invalid)
         {
-            event.reply(Replies.error("`"+zone+"` is not a valid timezone! See <"+Constants.Wiki.LOG_TIMEZONE+"> for a full list.")).setEphemeral(true).queue();
+            event.reply(Replies.error(invalid.getMessage()+" See <"+Constants.Wiki.LOG_TIMEZONE+"> for a full list.")).setEphemeral(true).queue();
         }
     }
 }

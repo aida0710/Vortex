@@ -20,6 +20,8 @@ import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.Filter;
 import com.jagrosh.vortex.commands.AdminCommand;
 import com.jagrosh.vortex.commands.Replies;
+import com.jagrosh.vortex.config.GuildConfigService.FilterDefinition;
+import com.jagrosh.vortex.config.InvalidSettingException;
 import com.jagrosh.vortex.database.managers.AutomodManager;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -74,23 +76,23 @@ public class FilterCommand extends AdminCommand
     {
         try
         {
-            Filter filter = Filter.parseFilter(event.getOption(NAME_OPTION, OptionMapping::getAsString), 
-                    event.getOption(STRIKES_OPTION, OptionMapping::getAsInt), event.getOption(WORDS_OPTION, OptionMapping::getAsString));
-            if(!vortex.getDatabase().filters.addFilter(event.getGuild(), filter))
-                return Replies.error("Filter name contains no alphanumeric characters, or filter with the same name already exists!");
+            Filter filter = vortex.getGuildConfigService().addFilter(event.getGuild(), new FilterDefinition(
+                    event.getOption(NAME_OPTION, OptionMapping::getAsString), 
+                    event.getOption(STRIKES_OPTION, OptionMapping::getAsInt), 
+                    event.getOption(WORDS_OPTION, OptionMapping::getAsString)));
             return Replies.success("Filter *" + filter.name + "* (`" + filter.strikes + " " + Action.STRIKE.getEmoji() 
                     + "`) successfully created with filtered terms:\n" + filter.printContentEscaped());
         }
-        catch(IllegalArgumentException invalidFilter)
+        catch(InvalidSettingException invalid)
         {
-            return Replies.error(invalidFilter.getMessage());
+            return Replies.error(invalid.getMessage());
         }
     }
     
     private String remove(SlashCommandInteractionEvent event)
     {
         String name = event.getOption(NAME_OPTION, OptionMapping::getAsString);
-        Filter filter = vortex.getDatabase().filters.deleteFilter(event.getGuild(), name);
+        Filter filter = vortex.getGuildConfigService().removeFilter(event.getGuild(), name);
         return filter == null ? Replies.error("Filter `" + name + "` could not be found") : Replies.success("Removed filter `" + filter.name + "`");
     }
 }
