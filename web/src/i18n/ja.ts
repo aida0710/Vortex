@@ -25,8 +25,13 @@ export const ja = {
     save: '保存する',
     saving: '保存中…',
   },
+  credits: {
+    basedOn: 'もとにしたソフトウェア:',
+    icon: 'アイコン:',
+    irasutoya: 'いらすとや',
+  },
   login: {
-    title: 'Vortexの設定',
+    title: 'Mochi Vortexの設定',
     lead: 'Discordでログインすると、自分が「サーバー管理」の権限を持つサーバーの設定を変更できます。',
     failed: 'ログインできませんでした。もう一度お試しください。',
     button: 'Discordでログイン',
@@ -34,9 +39,9 @@ export const ja = {
   },
   guildList: {
     title: 'サーバーを選ぶ',
-    lead: 'Vortexが入っていて、あなたが「サーバー管理」の権限を持つサーバーです。',
+    lead: 'Mochi Vortexが入っていて、あなたが「サーバー管理」の権限を持つサーバーです。',
     loadFailed: (detail: string) => `サーバーの一覧を取得できませんでした: ${detail}`,
-    empty: '設定できるサーバーがありません。Vortexをサーバーに招待し、「サーバー管理」の権限を持つアカウントでログインしてください。',
+    empty: '設定できるサーバーがありません。Mochi Vortexをサーバーに招待し、「サーバー管理」の権限を持つアカウントでログインしてください。',
     members: (count: number) => `${count}人`,
   },
   nav: {

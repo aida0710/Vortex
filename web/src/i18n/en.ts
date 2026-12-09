@@ -27,8 +27,13 @@ export const en: Catalog = {
     save: 'Save',
     saving: 'Saving…',
   },
+  credits: {
+    basedOn: 'Based on:',
+    icon: 'Icon:',
+    irasutoya: 'Irasutoya',
+  },
   login: {
-    title: 'Vortex Settings',
+    title: 'Mochi Vortex Settings',
     lead: 'Log in with Discord to change the settings of servers where you have the Manage Server permission.',
     failed: 'Login failed. Please try again.',
     button: 'Log in with Discord',
@@ -36,9 +41,9 @@ export const en: Catalog = {
   },
   guildList: {
     title: 'Choose a server',
-    lead: 'Servers that have Vortex and where you have the Manage Server permission.',
+    lead: 'Servers that have Mochi Vortex and where you have the Manage Server permission.',
     loadFailed: (detail: string) => `Could not load the server list: ${detail}`,
-    empty: 'There are no servers you can configure. Invite Vortex to a server and log in with an account that has the Manage Server permission.',
+    empty: 'There are no servers you can configure. Invite Mochi Vortex to a server and log in with an account that has the Manage Server permission.',
     members: (count: number) => `${count} members`,
   },
   nav: {

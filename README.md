@@ -1,4 +1,4 @@
-# Vortex
+# Mochi Vortex
 
 [jagrosh/Vortex](https://github.com/jagrosh/Vortex)をもとにした、Discordのモデレーション用Botです。本家は2024年から更新が止まっているため、現在のDiscordで動くように作り直しています。
 
@@ -108,6 +108,7 @@ Botが返す文（コマンドの応答、ログ、処罰の通知）は、日�
 - [本家との違い](docs/differences.md)
 - [開発](docs/development.md)
 
-## ライセンス
+## ライセンスと権利表示
 
-本家と同じ[Apache License 2.0](LICENSE)です。もとにしたソフトウェアと変更点は[NOTICE](NOTICE)に書いています。
+- Mochi Vortexは、John Grosh（jagrosh）さんの[Vortex](https://github.com/jagrosh/Vortex)をもとにしています。ライセンスは本家と同じ[Apache License 2.0](LICENSE)です。もとにしたソフトウェアと変更点は[NOTICE](NOTICE)に書いています。
+- アイコン（`web/public/icon.png`、`docs/public/icon.png`）は[いらすとや](https://www.irasutoya.com/)の素材です。Apache License 2.0の対象ではなく、いらすとやの利用規約に従います。

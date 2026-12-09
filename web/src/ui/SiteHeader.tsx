@@ -31,8 +31,8 @@ export function SiteHeader({ user, leading, trailing }: SiteHeaderProps) {
   return (
     <header className="site-header">
       <Link to="/" className="brand">
-        <span className="brand-mark" />
-        <span className="brand-name">Vortex</span>
+        <img className="brand-mark" src="/icon.png" alt="" />
+        <span className="brand-name">Mochi Vortex</span>
       </Link>
       {leading}
       <span className="spacer" />

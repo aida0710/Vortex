@@ -1,3 +1,4 @@
+import { Credits } from '../ui/Credits';
 import { SiteHeader } from '../ui/SiteHeader';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -17,6 +18,7 @@ export function LoginPage() {
         <p className="lead" style={{ marginTop: 22, fontSize: 13 }}>
           {t.login.scopeNote}
         </p>
+        <Credits />
       </div>
     </>
   );

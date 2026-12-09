@@ -1,6 +1,6 @@
-# Vortex
+# Mochi Vortex
 
-Vortexは、Discordのサーバーを荒らしから守り、モデレーションの作業を軽くするBotです。
+Mochi Vortexは、Discordのサーバーを荒らしから守り、モデレーションの作業を軽くするBotです。
 
 - [導入](setup.md): Botの作成、起動、設定項目、更新とバックアップ
 - [コマンド一覧](commands.md)
@@ -19,3 +19,8 @@ Vortexは、Discordのサーバーを荒らしから守り、モデレーショ�
 5. `/settings`で今の設定を確かめます。
 
 Botが返す文の言語は、サーバーごとに`/language`で日本語と英語を切り替えられます。
+
+## 権利表示
+
+- Mochi Vortexは、John Grosh（jagrosh）さんの[Vortex](https://github.com/jagrosh/Vortex)をもとにしています。ライセンスはApache License 2.0です。
+- アイコンは[いらすとや](https://www.irasutoya.com/)の素材です。

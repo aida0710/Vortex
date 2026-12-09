@@ -1,14 +1,16 @@
 import { defineConfig } from 'vitepress';
 
-const REPOSITORY_URL = 'https://github.com/aida0710/Vortex';
+const REPOSITORY_URL = 'https://github.com/aida0710/mochi-vortex';
 
 // VitePressの標準テーマをそのまま使う。見た目の調整は足さない
 export default defineConfig({
   lang: 'ja',
-  title: 'Vortex',
-  description: 'Discordのモデレーション用Bot「Vortex」のドキュメント',
+  title: 'Mochi Vortex',
+  description: 'Discordのモデレーション用Bot「Mochi Vortex」のドキュメント',
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/icon.png' }]],
   cleanUrls: true,
   themeConfig: {
+    logo: '/icon.png',
     nav: [
       { text: '導入', link: '/setup' },
       { text: 'コマンド一覧', link: '/commands' },

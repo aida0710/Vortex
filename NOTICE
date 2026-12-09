@@ -1,9 +1,11 @@
-Vortex
-Copyright 2016-2021 John Grosh (jagrosh)
+Mochi Vortex
 
-This product is based on Vortex by John Grosh
+Mochi Vortex is based on Vortex by John Grosh
 (https://github.com/jagrosh/Vortex), licensed under the Apache License,
 Version 2.0.
+
+Vortex
+Copyright 2016-2021 John Grosh (jagrosh)
 
 This is a modified version. Changes made in this repository include:
 
@@ -18,3 +20,10 @@ This is a modified version. Changes made in this repository include:
 - Added Docker packaging
 
 See the git history for the full list of changes.
+
+Icon
+----
+
+The icon (web/public/icon.png, docs/public/icon.png) is an illustration from
+Irasutoya (https://www.irasutoya.com/). It is not covered by the Apache
+License and is used under the Irasutoya terms of use.

@@ -1,6 +1,6 @@
 # ログ
 
-Vortexは5種類のログを、種類ごとに決めたチャンネルへ書きます。出力先は`/log`か[Webの設定画面](web.md)で決めます。
+Mochi Vortexは5種類のログを、種類ごとに決めたチャンネルへ書きます。出力先は`/log`か[Webの設定画面](web.md)で決めます。
 
 ```
 /log type:Moderation Logs channel:#mod-log

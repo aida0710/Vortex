@@ -4,6 +4,7 @@ import { fetchGuilds } from '../api/client';
 import type { GuildSummary, User } from '../api/types';
 import { GuildIcon } from '../ui/GuildIcon';
 import { PageHeader } from '../ui/PageHeader';
+import { Credits } from '../ui/Credits';
 import { SiteHeader } from '../ui/SiteHeader';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -38,6 +39,7 @@ export function GuildListPage({ user }: { user: User }) {
             </Link>
           ))}
         </div>
+        <Credits />
       </div>
     </>
   );
