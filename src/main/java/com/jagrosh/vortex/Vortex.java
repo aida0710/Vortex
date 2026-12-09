@@ -31,6 +31,7 @@ import com.jagrosh.vortex.logging.ModLogger;
 import com.jagrosh.vortex.moderation.ModerationService;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -49,6 +50,7 @@ import net.dv8tion.jda.api.utils.cache.CacheFlag;
  */
 public class Vortex
 {
+    private final static String CONFIG_FILE = "application.conf";
     // 定期処理とリンク解決に使うスレッド数。AutoModのリンク解決が同時に走っても詰まらない程度
     private final static int THREADPOOL_SIZE = 16;
     // 期限切れの一時BANを解除する間隔
@@ -69,7 +71,9 @@ public class Vortex
     
     public Vortex() throws Exception
     {
-        System.setProperty("config.file", System.getProperty("config.file", "application.conf"));
+        // 起動したディレクトリの application.conf があれば読む。無ければ既定値と環境変数だけで動く
+        if(System.getProperty("config.file") == null && new File(CONFIG_FILE).exists())
+            System.setProperty("config.file", CONFIG_FILE);
         config = ConfigFactory.load();
         threadpool = Executors.newScheduledThreadPool(THREADPOOL_SIZE, r -> new Thread(r, "vortex"));
         database = new Database(config.getString("database.host"), 

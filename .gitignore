@@ -8,3 +8,5 @@
 nb*.xml
 *.conf
 /nbproject/
+# Docker Composeに渡すトークンなど
+.env

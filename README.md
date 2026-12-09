@@ -12,36 +12,41 @@
 
 ## 必要なもの
 
-- Java 21
-- Maven
+- Docker、またはJava 21とMaven
 - Discord Botのトークン。Developer Portalの「Bot」ページで、「Server Members Intent」と「Message Content Intent」を有効にしてください。
 
-## ビルドと起動
+## 起動
+
+### Dockerで動かす
+
+`.env`にトークンを書きます。
+
+```sh
+DISCORD_BOT_TOKEN=Botのトークン
+VORTEX_OWNER_ID=自分のユーザーID
+```
+
+```sh
+docker compose up -d
+```
+
+データベース、ログ、アバターの控えはDockerのボリュームに保存されます。
+
+### 直接動かす
 
 ```sh
 mvn package
+java -jar target/Vortex-2.4-jar-with-dependencies.jar
 ```
 
-起動するディレクトリに`application.conf`を作ります。
+リポジトリの`lists/`と`images/`があるディレクトリで起動してください。トークンは環境変数`DISCORD_BOT_TOKEN`で渡すか、起動するディレクトリの`application.conf`に書きます。
 
 ```hocon
 bot-token = "Botのトークン"
 owner-id = "自分のユーザーID"
-
-database {
-    host = "./vortex-db"
-    username = "sa"
-    password = ""
-}
 ```
 
-トークンは、設定ファイルに書く代わりに環境変数`DISCORD_BOT_TOKEN`でも渡せます。データベースはH2で、`host`に書いたパスにファイルが作られます。
-
-リポジトリの`lists/`と`images/`を、起動するディレクトリにコピーしてから起動します。
-
-```sh
-java -jar target/Vortex-2.4-jar-with-dependencies.jar
-```
+データベースはH2で、既定では`./data/vortex-db`に作られます。
 
 Botをサーバーに招待するURLは次の形です。`CLIENT_ID`はアプリケーションIDに置き換えてください。
 

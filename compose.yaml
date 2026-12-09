@@ -1,0 +1,17 @@
+# 起動: DISCORD_BOT_TOKEN と VORTEX_OWNER_ID を書いた .env を隣に置いて `docker compose up -d`
+services:
+  vortex:
+    build: .
+    restart: unless-stopped
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
+      VORTEX_OWNER_ID: ${VORTEX_OWNER_ID:-}
+    volumes:
+      - vortex-data:/app/data
+      - vortex-logs:/app/logs
+      - vortex-avatars:/app/avatars
+
+volumes:
+  vortex-data:
+  vortex-logs:
+  vortex-avatars:
