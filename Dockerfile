@@ -14,6 +14,14 @@ RUN npm ci --no-audit --no-fund
 COPY web .
 RUN npm run build
 
+# ドキュメントのサイト（VitePress）のビルド用
+FROM node:24-slim AS docs
+WORKDIR /docs
+COPY docs/package.json docs/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY docs .
+RUN npm run build
+
 # 実行用
 FROM eclipse-temurin:21-jre
 WORKDIR /app
@@ -23,6 +31,8 @@ COPY lists lists
 COPY images images
 # Webの設定画面のファイル（web.enabled が true のときに配信される）
 COPY --from=web /web/dist web/dist
+# ドキュメントのサイト。設定画面と同じHTTPサーバーが /docs/ で配る
+COPY --from=docs /docs/.vitepress/dist web/dist/docs
 # データベース（data/）、ログ（logs/）、アバターの控え（avatars/）が作業ディレクトリに作られる
 VOLUME ["/app/data", "/app/logs", "/app/avatars"]
 ENTRYPOINT ["java", "-jar", "vortex.jar"]

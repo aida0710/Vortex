@@ -39,6 +39,8 @@ npm run dev      # 手元で開く
 npm run build    # docs/.vitepress/dist に作る
 ```
 
+Botのコンテナは、このサイトを設定画面と同じ場所の`/docs/`で配ります（`Dockerfile`が`web/dist/docs`へ写します）。
+
 ## コマンドを足す
 
 1. `commands/`の下に、`ModeratorCommand`（処罰の権限かモデレーターロールが要る）、`AdminCommand`（「サーバー管理」が要る）、`PublicCommand`（誰でも）のどれかを継承したクラスを作ります。

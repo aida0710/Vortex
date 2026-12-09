@@ -7,8 +7,10 @@ export default defineConfig({
   lang: 'ja',
   title: 'Mochi Vortex',
   description: 'Discordのモデレーション用Bot「Mochi Vortex」のドキュメント',
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/icon.png' }]],
-  cleanUrls: true,
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/docs/icon.png' }]],
+  // Botのコンテナが、設定画面と同じ場所の /docs/ で配る。単純なファイルの配信なので、拡張子つきのURLにする
+  base: '/docs/',
+  cleanUrls: false,
   themeConfig: {
     logo: '/icon.png',
     nav: [

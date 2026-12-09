@@ -42,6 +42,7 @@ export const ja = {
     },
   },
   credits: {
+    docs: 'ドキュメント',
     basedOn: 'もとにしたソフトウェア:',
     icon: 'アイコン:',
     irasutoya: 'いらすとや',

@@ -1,0 +1,31 @@
+# サーバーに置くためのcompose。このファイルと .env だけあれば動く（ソースは、ビルドのときにGitHubから取得する）。
+#
+#   配置・更新:   docker compose up -d --build
+#   停止:         docker compose down
+#   削除:         docker compose down --volumes --rmi local   （設定・ストライク・控えも消える）
+name: mochi-vortex
+
+services:
+  vortex:
+    build:
+      context: https://github.com/aida0710/mochi-vortex.git#${VORTEX_VERSION:-master}
+    image: mochi-vortex:${VORTEX_VERSION:-master}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      VORTEX_WEB_ENABLED: ${VORTEX_WEB_ENABLED:-true}
+      # 手前のリバースプロキシの段数（認証ページで利用者のIPアドレスを読むのに使う）
+      VORTEX_WEB_TRUSTED_PROXIES: ${VORTEX_WEB_TRUSTED_PROXIES:-1}
+    ports:
+      # 既定では、このマシンの中からだけ届く。別のマシンのリバースプロキシから中継するときは、
+      # VORTEX_BIND に、このマシンの内部のネットワークのアドレスを書く（インターネットに直接開けない）
+      - "${VORTEX_BIND:-127.0.0.1}:${VORTEX_PORT:-8080}:8080"
+    volumes:
+      - data:/app/data
+      - logs:/app/logs
+      - avatars:/app/avatars
+
+volumes:
+  data:
+  logs:
+  avatars:
