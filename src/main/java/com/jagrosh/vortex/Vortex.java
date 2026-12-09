@@ -20,6 +20,8 @@ import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
 import com.jagrosh.vortex.commands.SlashCommand;
 import com.jagrosh.vortex.commands.automod.*;
+import com.jagrosh.vortex.commands.general.InfoCommands;
+import com.jagrosh.vortex.commands.tools.*;
 import com.jagrosh.vortex.commands.moderation.*;
 import com.jagrosh.vortex.commands.settings.*;
 import com.jagrosh.vortex.database.Database;
@@ -121,6 +123,12 @@ public class Vortex
         commands.add(new FilterCommand(this));
         commands.add(new IgnoreCommand(this));
         commands.add(new InviteWhitelistCommand(this));
+        commands.add(new CleanCommand(this));
+        commands.add(new SetupCommand(this));
+        commands.add(new AnnounceCommand(this));
+        commands.add(new AuditCommand(this));
+        commands.addAll(ToolCommands.all(this));
+        commands.addAll(InfoCommands.all());
         return commands;
     }
     
