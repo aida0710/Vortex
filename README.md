@@ -25,7 +25,6 @@
 
 ```sh
 DISCORD_BOT_TOKEN=Botのトークン
-VORTEX_OWNER_ID=自分のユーザーID
 ```
 
 ```sh
@@ -33,6 +32,16 @@ docker compose up -d
 ```
 
 データベース、ログ、アバターの控えはDockerのボリュームに保存されます。
+
+### サーバーに置く
+
+ソースを取得せずに、`deploy/compose.yaml`と`.env`だけで置けます。手順は[導入](docs/setup.md)の「サーバーに置く」にあります。
+
+```sh
+docker compose up -d --build                      # 配置・更新
+docker compose down                               # 停止
+docker compose down --volumes --rmi local         # 削除（設定とストライクも消える）
+```
 
 ### 直接動かす
 
@@ -45,7 +54,6 @@ java -jar target/Vortex-2.4-jar-with-dependencies.jar
 
 ```hocon
 bot-token = "Botのトークン"
-owner-id = "自分のユーザーID"
 ```
 
 データベースはH2で、既定では`./data/vortex-db`に作られます。
@@ -111,5 +119,5 @@ Botが返す文（コマンドの応答、ログ、処罰の通知）は、日�
 
 ## ライセンスと権利表示
 
-- Mochi Vortexは、John Grosh（jagrosh）さんの[Vortex](https://github.com/jagrosh/Vortex)をもとにしています。ライセンスは本家と同じ[Apache License 2.0](LICENSE)です。もとにしたソフトウェアと変更点は[NOTICE](NOTICE)に書いています。
+- Mochi Vortexは、John Grosh（jagrosh）さんの[Vortex](https://github.com/jagrosh/Vortex)をもとにしています。このリポジトリで新しく足した部分と変更した部分の著作権者は、Masaki Aidaです。ライセンスは本家と同じ[Apache License 2.0](LICENSE)です。もとにしたソフトウェアと変更点は[NOTICE](NOTICE)に書いています。
 - アイコン（`web/public/icon.png`、`docs/public/icon.png`）は[いらすとや](https://www.irasutoya.com/)の素材です。Apache License 2.0の対象ではなく、いらすとやの利用規約に従います。

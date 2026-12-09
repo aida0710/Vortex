@@ -37,7 +37,6 @@ Botのロールは、処罰の対象にするロールより上に置いてく�
 
 ```sh
 DISCORD_BOT_TOKEN=Botのトークン
-VORTEX_OWNER_ID=自分のユーザーID
 ```
 
 ```sh
@@ -46,6 +45,32 @@ docker compose logs -f
 ```
 
 ログに`Registered 48 slash commands`のような行が出れば起動しています。データベース、ログ、アバターの控えは、Dockerのボリューム（`vortex-data`、`vortex-logs`、`vortex-avatars`）に保存されます。
+
+## サーバーに置く
+
+サーバーには、リポジトリを取得しなくても置けます。要るのは`deploy/compose.yaml`と、設定を書いた`.env`の2つだけです。ソースは、ビルドのときにGitHubから取得します。
+
+```sh
+mkdir mochi-vortex && cd mochi-vortex
+curl -fsSLO https://raw.githubusercontent.com/aida0710/mochi-vortex/master/deploy/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/aida0710/mochi-vortex/master/deploy/.env.example
+chmod 600 .env
+# .env を開いて、トークンなどを書く
+docker compose up -d --build
+```
+
+| したいこと | コマンド |
+|---|---|
+| 置く・新しい版にする | `docker compose up -d --build` |
+| ログを見る | `docker compose logs -f` |
+| 止める（データは残る） | `docker compose down` |
+| 消す（設定・ストライク・控えも消える） | `docker compose down --volumes --rmi local` |
+
+1つのコンテナが、Bot、Webの設定画面、認証ページ、このドキュメント（`/docs/`）をまとめて動かします。
+
+HTTPSを終端するリバースプロキシが別のマシンにあるときは、`.env`の`VORTEX_BIND`に、このマシンの内部のネットワーク（VPNなど）のアドレスを、`VORTEX_PORT`に開けるポートを書きます。インターネットから直接届くアドレスには開けないでください。リバースプロキシの設定は[Webの設定画面](web.md)にあります。
+
+置く版を固定するには、`.env`の`VORTEX_VERSION`に、ブランチかタグの名前を書きます。
 
 ## Dockerを使わずに起動する
 
@@ -58,7 +83,6 @@ java -jar target/Vortex-2.4-jar-with-dependencies.jar
 
 ```hocon
 bot-token = "Botのトークン"
-owner-id = "自分のユーザーID"
 ```
 
 ## 設定項目
@@ -66,7 +90,6 @@ owner-id = "自分のユーザーID"
 | `application.conf`のキー | 環境変数 | 既定 | 内容 |
 |---|---|---|---|
 | `bot-token` | `DISCORD_BOT_TOKEN` | なし | Botのトークン。必須 |
-| `owner-id` | `VORTEX_OWNER_ID` | なし | Botの持ち主のユーザーID。`/reload`を使える人 |
 | `default-language` | `VORTEX_DEFAULT_LANGUAGE` | `ja` | Botが返す文の既定の言語（`ja`か`en`）。サーバーごとに`/language`で変えられる |
 | `database.host` | なし | `./data/vortex-db` | H2のデータベースのファイル（拡張子なし） |
 | `url-resolver.active` | なし | `false` | 短縮URLなどの転送先を調べる機能 |
@@ -81,7 +104,7 @@ owner-id = "自分のユーザーID"
 
 ## 検査に使う一覧
 
-`lists/`のファイルは、AutoModが使う一覧です。書き換えたら、Botの持ち主が`/reload`を実行すると読み込み直されます。
+`lists/`のファイルは、AutoModが使う一覧です。書き換えたら、サーバーの管理者が`/reload`を実行すると読み込み直されます。
 
 - `referral_domains.txt`: リファラルリンク・詐欺サイトとして扱うドメイン
 - `copypastas.txt`: コピペとして扱う文

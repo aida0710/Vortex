@@ -44,6 +44,7 @@ export const en: Catalog = {
     },
   },
   credits: {
+    docs: 'Documentation',
     basedOn: 'Based on:',
     icon: 'Icon:',
     irasutoya: 'Irasutoya',
