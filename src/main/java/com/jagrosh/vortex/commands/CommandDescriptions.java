@@ -22,12 +22,13 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import net.dv8tion.jda.api.interactions.DiscordLocale;
+import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 
 /**
- * スラッシュコマンドの説明の日本語訳。
+ * スラッシュコマンドの説明と、選択肢の名前の日本語訳。
  * コマンドの説明は、サーバーの設定ではなく、見ている人のDiscordの表示言語で切り替わる。
  */
 public class CommandDescriptions
@@ -51,7 +52,7 @@ public class CommandDescriptions
     }
     
     /**
-     * コマンドと、そのサブコマンド・オプションに、日本語の説明を付ける。
+     * コマンドと、そのサブコマンド・オプション・選択肢に、日本語の説明と名前を付ける。
      * 
      * @return 日本語の説明が無かったもののキー
      */
@@ -88,6 +89,15 @@ public class CommandDescriptions
                 missing.add(optionKey);
             else
                 option.setDescriptionLocalization(DiscordLocale.JAPANESE, description);
+            for(Command.Choice choice: option.getChoices())
+            {
+                String choiceKey = optionKey + ".choice." + choice.getAsString();
+                String name = japanese.getProperty(choiceKey);
+                if(name == null)
+                    missing.add(choiceKey);
+                else
+                    choice.setNameLocalization(DiscordLocale.JAPANESE, name);
+            }
         }
     }
     
