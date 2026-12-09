@@ -60,8 +60,6 @@ export type SpamRules = Record<SpamRuleName, SpamRuleSetting>;
 export type VerificationInfo = {
   guildName: string;
   iconUrl: string | null;
-  /** このサーバーで認証が有効か */
-  enabled: boolean;
   /** 認証の記録を残す日数 */
   retentionDays: number;
 };

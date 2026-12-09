@@ -19,6 +19,7 @@ import com.jagrosh.vortex.i18n.Localizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -37,6 +38,8 @@ public class VerificationService
     /** 認証の記録を残す期間。過ぎた記録は消す */
     public final static Duration RECORD_RETENTION = Duration.ofDays(30);
     private final static String AUDIT_REASON = "Web verification";
+    // BANされているかをDiscordに問い合わせる人数の上限。共有の回線で一致が多いとき、認証の応答が遅くなりすぎないようにする
+    private final static int MAX_BAN_LOOKUPS = 5;
     
     public enum Outcome
     {
@@ -149,11 +152,8 @@ public class VerificationService
     {
         if(!guild.getSelfMember().hasPermission(Permission.BAN_MEMBERS))
             return null;
-        for(List<Long> matches: List.of(sameDevice, sameAddress))
-            for(long otherUserId: matches)
-                if(isBanned(guild, otherUserId))
-                    return otherUserId;
-        return null;
+        return Stream.concat(sameDevice.stream(), sameAddress.stream()).distinct().limit(MAX_BAN_LOOKUPS)
+                .filter(otherUserId -> isBanned(guild, otherUserId)).findFirst().orElse(null);
     }
     
     private static boolean isBanned(Guild guild, long userId)

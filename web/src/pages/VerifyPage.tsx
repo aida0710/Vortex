@@ -41,8 +41,7 @@ export function VerifyPage() {
           <>
             <h1>{v.title(info.guildName)}</h1>
             {outcome && <div className={outcome === 'verified' ? 'callout' : 'callout error'}>{v.outcomes[outcome]}</div>}
-            {!info.enabled && !outcome && <div className="callout">{v.outcomes.disabled}</div>}
-            {info.enabled && outcome !== 'verified' && (
+            {outcome !== 'verified' && (
               <>
                 <p className="lead">{v.lead}</p>
                 <a className="button discord" href={`/auth/verify?guild=${guildId}`}>

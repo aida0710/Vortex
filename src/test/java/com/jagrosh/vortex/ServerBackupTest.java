@@ -81,4 +81,15 @@ public class ServerBackupTest
         assertEquals(3, kept.get(kept.size() - 1).createdEpochSeconds());
         assertTrue(store.list(2L).isEmpty());
     }
+    
+    @Test
+    public void aNewBackupIsNotAllowedRightAfterTheLastOne() throws Exception
+    {
+        BackupStore store = new BackupStore(Files.createTempDirectory("vortex-backups"));
+        assertTrue(store.untilNextAllowed(1L, 5000L).isZero());
+        store.save(1L, new ServerBackup(5000L, List.of(), List.of()));
+        assertEquals(BackupStore.MIN_INTERVAL.minusSeconds(60), store.untilNextAllowed(1L, 5060L));
+        assertTrue(store.untilNextAllowed(1L, 5000L + BackupStore.MIN_INTERVAL.toSeconds()).isZero());
+        assertTrue(store.untilNextAllowed(2L, 5060L).isZero());
+    }
 }

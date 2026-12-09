@@ -227,7 +227,9 @@ public class Listener implements EventListener
             return;
         
         vortex.getAutoMod().performAutomod(m, true);
-        vortex.getBasicLogger().logMessageEdit(m, old);
+        // トークンを含む編集は、編集後の本文をメッセージログに書き写さない
+        if(!vortex.getAutoMod().containsGuardedToken(m))
+            vortex.getBasicLogger().logMessageEdit(m, old);
     }
     
     /**

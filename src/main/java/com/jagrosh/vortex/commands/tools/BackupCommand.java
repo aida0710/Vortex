@@ -24,6 +24,8 @@ import com.jagrosh.vortex.commands.Replies;
 import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import net.dv8tion.jda.api.Permission;
@@ -76,6 +78,12 @@ public class BackupCommand extends AdminCommand
     
     private void create(SlashCommandInteractionEvent event)
     {
+        Duration wait = vortex.getBackupStore().untilNextAllowed(event.getGuild().getIdLong(), Instant.now().getEpochSecond());
+        if(!wait.isZero())
+        {
+            event.reply(Replies.error(text(event).text("backup.tooSoon", BackupStore.MIN_INTERVAL.toMinutes(), wait.toMinutes() + 1))).queue();
+            return;
+        }
         ServerBackup backup = ServerSnapshot.of(event.getGuild());
         vortex.getBackupStore().save(event.getGuild().getIdLong(), backup);
         event.reply(Replies.success(text(event).text("backup.created", backup.roles().size(), backup.channels().size()))).queue();

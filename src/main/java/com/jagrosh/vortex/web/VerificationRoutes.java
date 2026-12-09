@@ -54,15 +54,15 @@ public class VerificationRoutes
     }
     
     /**
-     * 認証ページに出す、サーバーの名前と、認証が有効かどうか。
+     * 認証ページに出す、サーバーの名前とアイコン。認証が無効のサーバーは、無いものとして答える
+     * （ログインしていない人が、IDからサーバーの名前を調べられないようにする）。
      */
     public void info(Context context)
     {
-        Guild guild = guild(context.pathParam("guildId"));
+        Guild guild = guildWithVerification(context.pathParam("guildId"));
         Map<String,Object> info = new LinkedHashMap<>();
         info.put("guildName", guild.getName());
         info.put("iconUrl", guild.getIconUrl());
-        info.put("enabled", vortex.getVerificationService().roleOf(guild) != null);
         info.put("retentionDays", VerificationService.RECORD_RETENTION.toDays());
         context.json(info);
     }
@@ -72,7 +72,7 @@ public class VerificationRoutes
      */
     public void start(Context context, String stateCookieName, int stateLifetimeSeconds)
     {
-        Guild guild = guild(context.queryParam("guild"));
+        Guild guild = guildWithVerification(context.queryParam("guild"));
         if(context.cookie(DEVICE_COOKIE) == null)
             context.cookie(WebServer.cookie(config, DEVICE_COOKIE, randomToken.get(), DEVICE_COOKIE_SECONDS));
         String state = STATE_PREFIX + guild.getId() + ":" + randomToken.get();
@@ -87,7 +87,7 @@ public class VerificationRoutes
      */
     public void finish(Context context, String code, String state)
     {
-        String guildId = state.substring(STATE_PREFIX.length()).split(":", 2)[0];
+        String guildId = guildIdOf(state);
         Outcome outcome;
         try
         {
@@ -107,6 +107,29 @@ public class VerificationRoutes
             outcome = Outcome.FAILED;
         }
         context.redirect("/verify/" + guildId + "?result=" + outcome.key);
+    }
+    
+    private Guild guildWithVerification(String guildId)
+    {
+        Guild guild = guild(guildId);
+        if(vortex.getVerificationService().roleOf(guild) == null)
+            throw new NotFoundResponse();
+        return guild;
+    }
+    
+    /**
+     * Discordの画面で認可を断って戻ってきたときの戻り先。
+     *
+     * @param state 確かめ済みの state（STATE_PREFIX で始まる）
+     */
+    public void declined(Context context, String state)
+    {
+        context.redirect("/verify/" + guildIdOf(state) + "?result=" + Outcome.FAILED.key);
+    }
+    
+    private static String guildIdOf(String state)
+    {
+        return state.substring(STATE_PREFIX.length()).split(":", 2)[0];
     }
     
     private Guild guild(String guildId)

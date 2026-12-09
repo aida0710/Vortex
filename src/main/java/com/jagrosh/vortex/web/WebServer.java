@@ -149,7 +149,13 @@ public class WebServer
         context.removeCookie(STATE_COOKIE);
         String code = context.queryParam("code");
         // 利用者が認可を断ったとき（code が無い）と、ログインを始めたブラウザでないとき（state が合わない）は、ログインせずに戻す
-        if(code == null || expectedState == null || !expectedState.equals(context.queryParam("state")))
+        boolean stateMatches = expectedState != null && expectedState.equals(context.queryParam("state"));
+        if(code == null && stateMatches && expectedState.startsWith(VerificationRoutes.STATE_PREFIX))
+        {
+            verification.declined(context, expectedState);
+            return;
+        }
+        if(code == null || !stateMatches)
         {
             context.redirect("/?login=failed");
             return;

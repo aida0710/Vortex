@@ -18,6 +18,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -30,6 +31,8 @@ public class BackupStore
 {
     // 1つのサーバーで残す控えの数。サーバーを壊されたあとに控えを作られても、壊される前の控えが残るよう、世代を持つ
     public final static int MAX_BACKUPS_PER_GUILD = 10;
+    // 控えを作れる間隔の下限。サーバーを壊した人が続けて控えを作って、壊す前の控えを全部押し出すのを防ぐ
+    public final static Duration MIN_INTERVAL = Duration.ofHours(1);
     private final static String FILE_SUFFIX = ".json";
     
     private final Path directory;
@@ -56,6 +59,18 @@ public class BackupStore
         {
             throw new UncheckedIOException(failure);
         }
+    }
+    
+    /**
+     * @return 次の控えを作れるようになるまでの時間。今すぐ作れるなら0
+     */
+    public synchronized Duration untilNextAllowed(long guildId, long nowEpochSeconds)
+    {
+        List<ServerBackup> backups = list(guildId);
+        if(backups.isEmpty())
+            return Duration.ZERO;
+        long allowedAt = backups.get(0).createdEpochSeconds() + MIN_INTERVAL.toSeconds();
+        return allowedAt <= nowEpochSeconds ? Duration.ZERO : Duration.ofSeconds(allowedAt - nowEpochSeconds);
     }
     
     /**

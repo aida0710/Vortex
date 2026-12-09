@@ -33,7 +33,7 @@ export const en: Catalog = {
     button: 'Log in with Discord to verify',
     privacy: (days: number) =>
       `We only receive your username and avatar from Discord. To find duplicate accounts, we keep a record derived from your IP address and this browser for ${days} days. The IP address itself is not stored.`,
-    notFound: 'The verification page of this server was not found.',
+    notFound: 'The verification page of this server was not found. The server may not be accepting verification, or the link may be wrong.',
     outcomes: {
       verified: 'You are verified. You can go back to Discord.',
       disabled: 'This server is not accepting verification right now.',

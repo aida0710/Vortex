@@ -671,12 +671,20 @@ public class AutoMod
     }
     
     /**
+     * @return トークンの削除が有効なサーバーの、Discordのトークンを含むメッセージならtrue（Botのメッセージは除く）
+     */
+    public boolean containsGuardedToken(Message message)
+    {
+        return !message.getAuthor().isBot() && vortex.getDatabase().toggles.isEnabled(message.getGuild(), GuildToggle.TOKEN_GUARD)
+                && SpamDetectors.containsDiscordToken(message.getContentRaw());
+    }
+    
+    /**
      * @return Discordのトークンを含むメッセージで、削除したならtrue。貼った人は被害者なので、ストライクは与えない
      */
     private boolean deletedLeakedToken(Message message)
     {
-        if(message.getAuthor().isBot() || !vortex.getDatabase().toggles.isEnabled(message.getGuild(), GuildToggle.TOKEN_GUARD)
-                || !SpamDetectors.containsDiscordToken(message.getContentRaw()))
+        if(!containsGuardedToken(message))
             return false;
         // メッセージログに本文（トークン）を書き写さないよう、消す前に覚えている本文を捨てる
         vortex.getMessageCache().pullMessage(message.getGuild(), message.getIdLong());
