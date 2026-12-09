@@ -22,10 +22,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLConnection;
 import javax.imageio.ImageIO;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.utils.ImageFormat;
 
 /**
  *
@@ -42,20 +44,25 @@ public class AvatarSaver
         userAgent = config.getString("avatar-saver.user-agent");
     }
     
-    public byte[] makeAvatarImage(User user, String oldAvatarUrl, String oldAvatarId)
+    /**
+     * @param oldAvatarPngUrl 変更前のアバターのPNGのURL。変更前が既定のアバターならnull
+     * @return 変更前と変更後のアバターを左右に並べたPNG画像
+     */
+    public byte[] makeAvatarImage(User user, String oldAvatarPngUrl, String oldAvatarId)
     {
         BufferedImage oldimg;
-        if(oldAvatarUrl==null)
+        if(oldAvatarPngUrl==null)
             oldimg = imageFromUrl(user.getDefaultAvatarUrl());
         else
         {
             oldimg = imageFromId(user.getIdLong(), oldAvatarId);
             if(oldimg==null)
-                oldimg = imageFromUrl(oldAvatarUrl);
+                oldimg = imageFromUrl(oldAvatarPngUrl);
         }
         if(oldimg==null)
             oldimg = NOAVATAR;
-        BufferedImage newimg = imageFromUrl(user.getEffectiveAvatarUrl());
+        // ImageIOが読めるのはPNGなどで、アニメーションアバターの既定の形式（WebP・GIF）は読めない
+        BufferedImage newimg = imageFromUrl(user.getEffectiveAvatarUrl(ImageFormat.PNG));
         if(newimg == null)
             newimg = NOAVATAR;
         else if(user.getAvatarId()!=null) 
@@ -93,7 +100,7 @@ public class AvatarSaver
             return null;
         try
         {
-            URL u = new URL(url.replace(".gif", ".png"));
+            URL u = URI.create(url).toURL();
             URLConnection urlConnection = u.openConnection();
             urlConnection.setRequestProperty("user-agent", userAgent);
             return ImageIO.read(urlConnection.getInputStream());

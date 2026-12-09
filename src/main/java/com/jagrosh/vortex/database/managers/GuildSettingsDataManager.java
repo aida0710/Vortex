@@ -15,13 +15,13 @@
  */
 package com.jagrosh.vortex.database.managers;
 
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.*;
-import com.jagrosh.jdautilities.command.GuildSettingsManager;
-import com.jagrosh.jdautilities.command.GuildSettingsProvider;
 import com.jagrosh.vortex.Constants;
+import com.jagrosh.vortex.i18n.Language;
 import com.jagrosh.vortex.utils.FixedCache;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,17 +33,16 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Guild.VerificationLevel;
 import net.dv8tion.jda.api.entities.MessageEmbed.Field;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.json.JSONObject;
 
 /**
  *
  * @author John Grosh (john.a.grosh@gmail.com)
  */
-public class GuildSettingsDataManager extends DataManager implements GuildSettingsManager
+public class GuildSettingsDataManager extends DataManager
 {
-    public final static int PREFIX_MAX_LENGTH = 40;
-    private static final String SETTINGS_TITLE = "\uD83D\uDCCA Server Settings"; // 📊
+    private static final String SETTINGS_EMOJI = "\uD83D\uDCCA"; // 📊
     private static final ZoneId DEFAULT_TIMEZONE = ZoneId.of("GMT-4");
     
     public final static SQLColumn<Long> GUILD_ID = new LongColumn("GUILD_ID",false,0L,true);
@@ -56,8 +55,9 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
     public final static SQLColumn<Long> VOICELOG_ID = new LongColumn("VOICELOG_ID",false,0L);
     public final static SQLColumn<Long> AVATARLOG_ID = new LongColumn("AVATARLOG_ID",false,0L);
     
-    public final static SQLColumn<String> PREFIX = new StringColumn("PREFIX", true, null, PREFIX_MAX_LENGTH);
     public final static SQLColumn<String> TIMEZONE = new StringColumn("TIMEZONE",true,null,32);
+    // Botが返す文の言語（Language.code）。nullならBotの既定の言語
+    public final static SQLColumn<String> LANGUAGE = new StringColumn("LANGUAGE",true,null,8);
 
     public final static SQLColumn<Integer> RAIDMODE = new IntegerColumn("RAIDMODE",false,-2); 
     // -2 = Raid Mode not activated
@@ -74,7 +74,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
     }
     
     // Getters
-    @Override
     public GuildSettings getSettings(Guild guild)
     {
         if(cache.contains(guild.getIdLong()))
@@ -86,25 +85,27 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         return settings;
     }
     
-    public Field getSettingsDisplay(Guild guild)
+    public Field getSettingsDisplay(Guild guild, Localizer t)
     {
         GuildSettings settings = getSettings(guild);
-        TextChannel modlog = settings.getModLogChannel(guild);
-        TextChannel serverlog = settings.getServerLogChannel(guild);
-        TextChannel messagelog = settings.getMessageLogChannel(guild);
-        TextChannel voicelog = settings.getVoiceLogChannel(guild);
-        TextChannel avylog = settings.getAvatarLogChannel(guild);
-        Role modrole = settings.getModeratorRole(guild);
-        Role muterole = settings.getMutedRole(guild);
-        return new Field(SETTINGS_TITLE, "Prefix: `"+(settings.prefix==null ? Constants.PREFIX : settings.prefix)+"`"
-                + "\nMod Role: "+(modrole==null ? "None" : modrole.getAsMention())
-                + "\nMuted Role: "+(muterole==null ? "None" : muterole.getAsMention())
-                + "\nMod Log: "+(modlog==null ? "None" : modlog.getAsMention())
-                + "\nMessage Log: "+(messagelog==null ? "None" : messagelog.getAsMention())
-                + "\nVoice Log: "+(voicelog==null ? "None" : voicelog.getAsMention())
-                + "\nAvatar Log: "+(avylog==null ? "None" : avylog.getAsMention())
-                + "\nServer Log: "+(serverlog==null ? "None" : serverlog.getAsMention())
-                + "\nTimezone: **"+settings.timezone+"**\n\u200B", true);
+        String none = t.text("display.none");
+        Role modRole = settings.getModeratorRole(guild);
+        Role mutedRole = settings.getMutedRole(guild);
+        return new Field(SETTINGS_EMOJI + " " + t.text("display.server.title"), 
+                t.text("display.server.modRole", modRole==null ? none : modRole.getAsMention())
+                + "\n" + t.text("display.server.mutedRole", mutedRole==null ? none : mutedRole.getAsMention())
+                + "\n" + t.text("display.server.modLog", mentionOrNone(settings.getModLogChannel(guild), none))
+                + "\n" + t.text("display.server.messageLog", mentionOrNone(settings.getMessageLogChannel(guild), none))
+                + "\n" + t.text("display.server.voiceLog", mentionOrNone(settings.getVoiceLogChannel(guild), none))
+                + "\n" + t.text("display.server.avatarLog", mentionOrNone(settings.getAvatarLogChannel(guild), none))
+                + "\n" + t.text("display.server.serverLog", mentionOrNone(settings.getServerLogChannel(guild), none))
+                + "\n" + t.text("display.server.timezone", settings.timezone)
+                + "\n" + t.text("display.server.language", t.language().displayName) + "\n\u200B", true);
+    }
+    
+    private static String mentionOrNone(TextChannel channel, String none)
+    {
+        return channel==null ? none : channel.getAsMention();
     }
     
     public JSONObject getSettingsJson(Guild guild)
@@ -116,7 +117,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
                 .put("modRole", settings.modRole)
                 .put("modlog", settings.modlog)
                 .put("muteRole", settings.muteRole)
-                .put("prefix", settings.prefix)
                 .put("raidMode", settings.raidMode)
                 .put("serverlog", settings.serverlog)
                 .put("timezone", settings.timezone)
@@ -284,26 +284,32 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         });
     }
     
-    public void setPrefix(Guild guild, String prefix)
+    /**
+     * @param language Botが返す文の言語。nullならBotの既定の言語に戻す
+     */
+    public void setLanguage(Guild guild, Language language)
     {
         invalidateCache(guild);
-        readWrite(select(GUILD_ID.is(guild.getIdLong()), GUILD_ID, PREFIX), rs -> 
+        readWrite(select(GUILD_ID.is(guild.getIdLong()), GUILD_ID, LANGUAGE), rs -> 
         {
             if(rs.next())
             {
-                PREFIX.updateValue(rs, prefix);
+                LANGUAGE.updateValue(rs, language==null ? null : language.code);
                 rs.updateRow();
             }
             else
             {
                 rs.moveToInsertRow();
                 GUILD_ID.updateValue(rs, guild.getIdLong());
-                PREFIX.updateValue(rs, prefix);
+                LANGUAGE.updateValue(rs, language==null ? null : language.code);
                 rs.insertRow();
             }
         });
     }
     
+    /**
+     * @param zone ログの時刻に使うタイムゾーン。nullなら既定のタイムゾーンに戻す
+     */
     public void setTimezone(Guild guild, ZoneId zone)
     {
         invalidateCache(guild);
@@ -311,14 +317,14 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         {
             if(rs.next())
             {
-                TIMEZONE.updateValue(rs, zone.getId());
+                TIMEZONE.updateValue(rs, zone==null ? null : zone.getId());
                 rs.updateRow();
             }
             else
             {
                 rs.moveToInsertRow();
                 GUILD_ID.updateValue(rs, guild.getIdLong());
-                TIMEZONE.updateValue(rs, zone.getId());
+                TIMEZONE.updateValue(rs, zone==null ? null : zone.getId());
                 rs.insertRow();
             }
         });
@@ -377,11 +383,11 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
         cache.pull(guildId);
     }
     
-    public class GuildSettings implements GuildSettingsProvider
+    public class GuildSettings
     {
         private final long modRole, muteRole, modlog, serverlog, messagelog, voicelog, avatarlog;
-        private final String prefix;
         private final ZoneId timezone;
+        private final Language language;
         private final int raidMode;
         
         private GuildSettings()
@@ -393,8 +399,8 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             this.messagelog = 0;
             this.voicelog = 0;
             this.avatarlog = 0;
-            this.prefix = null;
             this.timezone = DEFAULT_TIMEZONE;
+            this.language = null;
             this.raidMode = -2;
         }
         
@@ -407,7 +413,6 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             this.messagelog = MESSAGELOG_ID.getValue(rs);
             this.voicelog = VOICELOG_ID.getValue(rs);
             this.avatarlog = AVATARLOG_ID.getValue(rs);
-            this.prefix = PREFIX.getValue(rs);
             String str = TIMEZONE.getValue(rs);
             ZoneId zid;
             if(str == null)
@@ -421,6 +426,7 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
                 zid = DEFAULT_TIMEZONE;
             }
             this.timezone = zid;
+            this.language = Language.ofCode(LANGUAGE.getValue(rs));
             this.raidMode = RAIDMODE.getValue(rs);
         }
         
@@ -429,12 +435,23 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             return guild.getRoleById(modRole);
         }
         
+        /**
+         * @return ミュートに使うロール。設定されたロールが無ければ、「Muted」という名前のロールを使う。どちらも無ければnull
+         */
         public Role getMutedRole(Guild guild)
         {
-            Role rid = guild.getRoleById(muteRole);
-            if(rid!=null)
-                return rid;
+            Role configured = getConfiguredMutedRole(guild);
+            if(configured!=null)
+                return configured;
             return guild.getRoles().stream().filter(r -> r.getName().equalsIgnoreCase("Muted")).findFirst().orElse(null);
+        }
+        
+        /**
+         * @return ミュートロールとして設定されたロール。設定されていなければnull
+         */
+        public Role getConfiguredMutedRole(Guild guild)
+        {
+            return guild.getRoleById(muteRole);
         }
         
         public TextChannel getModLogChannel(Guild guild)
@@ -462,19 +479,19 @@ public class GuildSettingsDataManager extends DataManager implements GuildSettin
             return guild.getTextChannelById(avatarlog);
         }
         
+        /**
+         * @return このサーバーで選ばれた言語。選ばれていなければnull（Botの既定の言語を使う）
+         */
+        public Language getLanguage()
+        {
+            return language;
+        }
+        
         public ZoneId getTimezone()
         {
             return timezone;
         }
 
-        @Override
-        public Collection<String> getPrefixes()
-        {
-            if(prefix==null || prefix.isEmpty())
-                return null;
-            return Collections.singleton(prefix);
-        }
-        
         public boolean isInRaidMode()
         {
             return raidMode != -2;

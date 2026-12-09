@@ -1,5 +1,5 @@
 /*
- * Copyright 2016 John Grosh (jagrosh).
+ * Copyright 2018 John Grosh (jagrosh).
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,22 +15,15 @@
  */
 package com.jagrosh.vortex.utils;
 
-import com.jagrosh.jdautilities.command.Command;
-import com.jagrosh.jdautilities.command.CommandEvent;
-import java.util.List;
-import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.entities.VoiceChannel;
-import com.jagrosh.vortex.Constants;
-import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.logging.MessageCache.CachedMessage;
-import java.awt.Color;
-import java.util.Collections;
+import com.jagrosh.vortex.i18n.Localizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.MessageBuilder;
-import net.dv8tion.jda.api.entities.*;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.sticker.StickerItem;
+import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 
 /**
  *
@@ -38,8 +31,8 @@ import net.dv8tion.jda.api.entities.*;
  */
 public class FormatUtil {
     
-    private final static String MULTIPLE_FOUND = "**Multiple %s found matching \"%s\":**";
-    private final static String CMD_EMOJI = "\uD83D\uDCDC"; // 📜
+    // 埋め込みの説明欄の上限（4096）より小さく切る。編集ログは「From」と「To」を1つの説明欄に並べるため
+    private final static int MESSAGE_DISPLAY_LIMIT = 2040;
     
     public static String filterEveryone(String input)
     {
@@ -54,14 +47,26 @@ public class FormatUtil {
     {
         StringBuilder sb = new StringBuilder(m.getContentRaw());
         m.getAttachments().forEach(att -> sb.append("\n").append(att.getUrl()));
-        return sb.length()>2048 ? sb.toString().substring(0, 2040) : sb.toString();
+        m.getStickers().stream().map(StickerItem::getName).forEach(name -> appendSticker(sb, name));
+        return limitForDisplay(sb);
     }
     
     public static String formatMessage(CachedMessage m)
     {
         StringBuilder sb = new StringBuilder(m.getContentRaw());
         m.getAttachments().forEach(att -> sb.append("\n").append(att.getUrl()));
-        return sb.length()>2048 ? sb.toString().substring(0, 2040) : sb.toString();
+        m.getStickerNames().forEach(name -> appendSticker(sb, name));
+        return limitForDisplay(sb);
+    }
+    
+    private static void appendSticker(StringBuilder sb, String stickerName)
+    {
+        sb.append("\n[Sticker: ").append(stickerName).append("]");
+    }
+    
+    private static String limitForDisplay(StringBuilder sb)
+    {
+        return sb.length()>MESSAGE_DISPLAY_LIMIT ? sb.substring(0, MESSAGE_DISPLAY_LIMIT) : sb.toString();
     }
     
     public static String formatFullUserId(long userId)
@@ -71,17 +76,26 @@ public class FormatUtil {
     
     public static String formatCachedMessageFullUser(CachedMessage msg)
     {
-        return filterEveryone("**"+msg.getUsername()+"**#"+msg.getDiscriminator()+" (ID:"+msg.getAuthorId()+")");
+        return formatName(msg.getUsername())+" (ID:"+msg.getAuthorId()+")";
     }
     
     public static String formatUser(User user)
     {
-        return filterEveryone("**"+user.getName()+"**#"+user.getDiscriminator());
+        return formatName(user.getName());
     }
     
     public static String formatFullUser(User user)
     {
-        return filterEveryone("**"+user.getName()+"**#"+user.getDiscriminator()+" (ID:"+user.getId()+")");
+        return formatName(user.getName())+" (ID:"+user.getId()+")";
+    }
+    
+    /**
+     * @param username ユーザー名（表示名ではなく、重複しない方の名前）
+     * @return 太字にしたユーザー名。名前の中の _ や * が書式として解釈されないようにエスケープする
+     */
+    public static String formatName(String username)
+    {
+        return filterEveryone("**"+MarkdownSanitizer.escape(username)+"**");
     }
     
     public static String capitalize(String input)
@@ -113,97 +127,29 @@ public class FormatUtil {
         return sb.toString();
     }
     
-    public static String listOfVoice(List<VoiceChannel> list, String query)
-    {
-        String out = String.format(MULTIPLE_FOUND, "voice channels", query);
-        for(int i=0; i<6 && i<list.size(); i++)
-            out+="\n - "+list.get(i).getName()+" (ID:"+list.get(i).getId()+")";
-        if(list.size()>6)
-            out+="\n**And "+(list.size()-6)+" more...**";
-        return out;
-    }
+    private final static int SECONDS_PER_MINUTE = 60;
+    private final static int SECONDS_PER_HOUR = 60*SECONDS_PER_MINUTE;
+    private final static int SECONDS_PER_DAY = 24*SECONDS_PER_HOUR;
+    private final static int SECONDS_PER_WEEK = 7*SECONDS_PER_DAY;
+    private final static int SECONDS_PER_YEAR = 365*SECONDS_PER_DAY;
     
-    public static String listOfRoles(List<Role> list, String query)
+    /**
+     * @return 「**2** hours, **30** minutes」「**2**時間 **30**分」のような、その言語での期間の表記
+     */
+    public static String secondsToTime(long seconds, Localizer t)
     {
-        String out = String.format(MULTIPLE_FOUND, "roles", query);
-        for(int i=0; i<6 && i<list.size(); i++)
-            out+="\n - "+list.get(i).getName()+" (ID:"+list.get(i).getId()+")";
-        if(list.size()>6)
-            out+="\n**And "+(list.size()-6)+" more...**";
-        return out;
-    }
-    
-    public static String listOfText(List<TextChannel> list, String query)
-    {
-        String out = String.format(MULTIPLE_FOUND, "text channels", query);
-        for(int i=0; i<6 && i<list.size(); i++)
-            out+="\n - "+list.get(i).getName()+" ("+list.get(i).getAsMention()+")";
-        if(list.size()>6)
-            out+="\n**And "+(list.size()-6)+" more...**";
-        return out;
-    }
-    
-    public static String listOfUser(List<User> list, String query)
-    {
-        String out = String.format(MULTIPLE_FOUND, "users", query);
-        for(int i=0; i<6 && i<list.size(); i++)
-            out+="\n - **"+list.get(i).getName()+"**#"+list.get(i).getDiscriminator()+" (ID:"+list.get(i).getId()+")";
-        if(list.size()>6)
-            out+="\n**And "+(list.size()-6)+" more...**";
-        return out;
-    }
-    
-    public static String listOfMember(List<Member> list, String query)
-    {
-        String out = String.format(MULTIPLE_FOUND, "members", query);
-        for(int i=0; i<6 && i<list.size(); i++)
-            out+="\n - **"+list.get(i).getUser().getName()+"**#"+list.get(i).getUser().getDiscriminator()+" (ID:"+list.get(i).getUser().getId()+")";
-        if(list.size()>6)
-            out+="\n**And "+(list.size()-6)+" more...**";
-        return out;
-    }
-    
-    public static String secondsToTime(long timeseconds)
-    {
-        StringBuilder builder = new StringBuilder();
-        int years = (int)(timeseconds / (60*60*24*365));
-        if(years>0)
+        List<String> parts = new ArrayList<>();
+        long rest = seconds;
+        String[] units = {"time.years", "time.weeks", "time.days", "time.hours", "time.minutes", "time.seconds"};
+        int[] unitSeconds = {SECONDS_PER_YEAR, SECONDS_PER_WEEK, SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE, 1};
+        for(int i = 0; i < units.length; i++)
         {
-            builder.append("**").append(years).append("** years, ");
-            timeseconds = timeseconds % (60*60*24*365);
+            long amount = rest / unitSeconds[i];
+            if(amount > 0)
+                parts.add(t.text(units[i], amount));
+            rest %= unitSeconds[i];
         }
-        int weeks = (int)(timeseconds / (60*60*24*7));
-        if(weeks>0)
-        {
-            builder.append("**").append(weeks).append("** weeks, ");
-            timeseconds = timeseconds % (60*60*24*7);
-        }
-        int days = (int)(timeseconds / (60*60*24));
-        if(days>0)
-        {
-            builder.append("**").append(days).append("** days, ");
-            timeseconds = timeseconds % (60*60*24);
-        }
-        int hours = (int)(timeseconds / (60*60));
-        if(hours>0)
-        {
-            builder.append("**").append(hours).append("** hours, ");
-            timeseconds = timeseconds % (60*60);
-        }
-        int minutes = (int)(timeseconds / (60));
-        if(minutes>0)
-        {
-            builder.append("**").append(minutes).append("** minutes, ");
-            timeseconds = timeseconds % (60);
-        }
-        if(timeseconds>0)
-            builder.append("**").append(timeseconds).append("** seconds");
-        String str = builder.toString();
-        if(str.endsWith(", "))
-            str = str.substring(0,str.length()-2);
-        if(str.isEmpty())
-            str="**No time**";
-        return str;
+        return parts.isEmpty() ? t.text("time.none") : String.join(t.text("time.separator"), parts);
     }
     
     public static String secondsToTimeCompact(long timeseconds)
@@ -247,61 +193,5 @@ public class FormatUtil {
         if(str.isEmpty())
             str="**No time**";
         return str;
-    }
-    
-    public static Message formatHelp(CommandEvent event, Vortex vortex)
-    {
-        EmbedBuilder builder = new EmbedBuilder()
-            .setColor(!event.isFromType(ChannelType.TEXT) ? Color.LIGHT_GRAY : event.getSelfMember().getColor());
-        
-        List<Command> commandsInCategory;
-        String content;
-        if(event.getArgs().isEmpty())
-        {
-            commandsInCategory = Collections.EMPTY_LIST;
-            content = event.getClient().getSuccess()+" **"+event.getSelfUser().getName()+"** Commands Categories:";
-        }
-        else
-        {
-            commandsInCategory = event.getClient().getCommands().stream().filter(cmd -> 
-                    {
-                        if(cmd.isHidden() || cmd.isOwnerCommand())
-                            return false;
-                        if(cmd.getCategory()==null)
-                            return "general".startsWith(event.getArgs().toLowerCase());
-                        return cmd.getCategory().getName().toLowerCase().startsWith(event.getArgs().toLowerCase());
-                    }).collect(Collectors.toList());
-            if(commandsInCategory.isEmpty())
-                content = event.getClient().getWarning()+" No Category `"+event.getArgs()+"` found.";
-            else
-                content = event.getClient().getSuccess()+" **"+event.getSelfUser().getName()+"** "
-                        +(commandsInCategory.get(0).getCategory()==null ? "General" : commandsInCategory.get(0).getCategory().getName())
-                        +" Commands:";
-        }
-        
-        if(commandsInCategory.isEmpty())
-        {
-            builder.addField(CMD_EMOJI+" General Commands", "[**"+event.getClient().getPrefix()+"help general**]("+Constants.Wiki.COMMANDS+"#-general-commands)\n\u200B", false);
-            event.getClient().getCommands().stream().filter(cmd -> cmd.getCategory()!=null).map(cmd -> cmd.getCategory().getName()).distinct()
-                    .forEach(cat -> builder.addField(CMD_EMOJI+" "+cat+" Commands", "[**"+event.getClient().getPrefix()+"help "+cat.toLowerCase()+"**]("
-                            +Constants.Wiki.COMMANDS+"#-"+cat.toLowerCase()+"-commands)\n\u200B", false));
-        }
-        else
-        {
-            commandsInCategory.forEach(cmd -> builder.addField(event.getClient().getPrefix()+cmd.getName()+(cmd.getArguments()==null ? "" : " "+cmd.getArguments()), 
-                    "[**"+cmd.getHelp()+"**]("+Constants.Wiki.COMMANDS+"#-"+(cmd.getCategory()==null?"general":cmd.getCategory().getName().toLowerCase())+"-commands)\n\u200B", false));
-        }
-        
-        builder.addField("Additional Help", helpLinks(event), false);
-        
-        return new MessageBuilder().append(filterEveryone(content)).setEmbed(builder.build()).build();
-    }
-    
-    public static String helpLinks(CommandEvent event)
-    {
-        return "\uD83D\uDD17 ["+event.getSelfUser().getName()+" Wiki]("+Constants.Wiki.WIKI_BASE+")\n" // 🔗
-                + "<:discord:314003252830011395> [Support Server]("+event.getClient().getServerInvite()+")\n"
-                +  CMD_EMOJI + " [Full Command Reference]("+Constants.Wiki.COMMANDS+")\n"
-                + "<:patreon:417455429145329665> [Donations]("+Constants.DONATION_LINK+")";
     }
 }

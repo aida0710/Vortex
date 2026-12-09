@@ -20,7 +20,7 @@ import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
 import com.jagrosh.easysql.columns.InstantColumn;
 import com.jagrosh.easysql.columns.LongColumn;
-import com.jagrosh.vortex.managers.MultiBotManager;
+import net.dv8tion.jda.api.sharding.ShardManager;
 import com.jagrosh.vortex.utils.Pair;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -29,6 +29,7 @@ import java.util.List;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.UserSnowflake;
 import org.json.JSONObject;
 
 /**
@@ -95,32 +96,34 @@ public class TempBanManager extends DataManager
         });
     }
     
-    public int timeUntilUnban(Guild guild, long userId)
+    /**
+     * @return 解除までの秒数（1以上）。無期限なら Integer.MAX_VALUE、記録が無ければ0
+     */
+    public int secondsUntilUnban(Guild guild, long userId)
     {
         return read(selectAll(GUILD_ID.is(guild.getId())+" AND "+USER_ID.is(userId)), rs -> 
         {
-            if(rs.next())
-            {
-                Instant end = FINISH.getValue(rs);
-                if(end==Instant.MAX)
-                    return Integer.MAX_VALUE;
-                else
-                    return (int)(Instant.now().until(end, ChronoUnit.MINUTES));
-            }
-            return 0;
+            if(!rs.next())
+                return 0;
+            Instant end = FINISH.getValue(rs);
+            if(end.getEpochSecond() == Instant.MAX.getEpochSecond())
+                return Integer.MAX_VALUE;
+            // 期限を過ぎていても、定期処理が解除するまでは記録が残っている
+            return (int)Math.max(1, Instant.now().until(end, ChronoUnit.SECONDS));
         });
     }
     
-    public void checkUnbans(MultiBotManager shards)
+    public void checkUnbans(ShardManager shards)
     {
         readWrite(selectAll(FINISH.isLessThan(Instant.now().getEpochSecond())), rs -> 
         {
             while(rs.next())
             {
                 Guild g = shards.getGuildById(GUILD_ID.getValue(rs));
+                // サーバーが見つからないのは、退出のほかに、未接続のシャードや一時的な障害でも起きるので、行は消さずに次回また見る
                 if(g==null || g.getMemberCache().isEmpty() || !g.getSelfMember().hasPermission(Permission.BAN_MEMBERS))
                     continue;
-                g.unban(Long.toString(USER_ID.getValue(rs))).reason("Temporary Ban Completed").queue(s->{}, f->{});
+                g.unban(UserSnowflake.fromId(USER_ID.getValue(rs))).reason("Temporary Ban Completed").queue(s->{}, f->{});
                 rs.deleteRow();
             }
         });

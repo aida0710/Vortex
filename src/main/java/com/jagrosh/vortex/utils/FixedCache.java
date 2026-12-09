@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.utils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -22,6 +23,8 @@ import java.util.Map;
 /**
  *
  * @author John Grosh (john.a.grosh@gmail.com)
+ * 複数のスレッド（各シャードのイベント処理、定期処理）から使われるので、操作は同期している。
+ *
  * @param <K> key type
  * @param <V> cache item type
  */
@@ -39,7 +42,7 @@ public class FixedCache<K, V>
         this.keys = (K[]) new Object[size];
     }
 
-    public V put(K key, V value)
+    public synchronized V put(K key, V value)
     {
         if(map.containsKey(key))
         {
@@ -54,23 +57,26 @@ public class FixedCache<K, V>
         return map.put(key, value);
     }
 
-    public V pull(K key)
+    public synchronized V pull(K key)
     {
         return map.remove(key);
     }
     
-    public V get(K key)
+    public synchronized V get(K key)
     {
         return map.get(key);
     }
     
-    public boolean contains(K key)
+    public synchronized boolean contains(K key)
     {
         return map.containsKey(key);
     }
     
-    public Collection<V> getValues()
+    /**
+     * @return 今入っている値の写し（返したあとの出し入れは反映されない）
+     */
+    public synchronized Collection<V> getValues()
     {
-        return map.values();
+        return new ArrayList<>(map.values());
     }
 }

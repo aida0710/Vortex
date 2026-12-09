@@ -42,11 +42,20 @@ public class OtherUtil
         '\u214B', '\u2018', '\u2768', '\u2769', '\u2217', '\u2722', '\u201A', '\u2013', '\u2024', '\u2044'}; // similar
     public final static String DEHOIST_JOINED = "`"+FormatUtil.join("`, `", DEHOIST_ORIGINAL)+"`";
     
+    /**
+     * @return メンバー一覧で表示される名前（ニックネーム、無ければ表示名、無ければユーザー名）が、symbol以下の文字で始まるならtrue
+     */
+    public static boolean isHoisted(Member m, char symbol)
+    {
+        String shownName = m.getEffectiveName();
+        return !shownName.isEmpty() && shownName.charAt(0)<=symbol;
+    }
+    
     public final static boolean dehoist(Member m, char symbol)
     {
         if(!m.getGuild().getSelfMember().canInteract(m))
             return false;
-        if(m.getEffectiveName().charAt(0)>symbol)
+        if(!isHoisted(m, symbol))
             return false;
         
         String newname = m.getEffectiveName();
@@ -73,11 +82,6 @@ public class OtherUtil
                             f->then.run()), f->then.run());
         }
         catch(Exception ignore) {}
-    }
-    
-    public static Member findMember(String username, String discriminator, Guild guild)
-    {
-        return guild.getMembers().stream().filter(m -> m.getUser().getName().equals(username) && m.getUser().getDiscriminator().equals(discriminator)).findAny().orElse(null);
     }
     
     public static int parseTime(String timestr)
@@ -150,7 +154,6 @@ public class OtherUtil
             case TEAM_USER:            return "\u2753";
             case UNKNOWN:              return "\u2753";
             case VERIFIED_BOT:         return Emoji.BOT_VERIFIED;
-            case SYSTEM:               return Emoji.BOT_SYSTEM;
             default:                   return "\u2753";
         }
     }

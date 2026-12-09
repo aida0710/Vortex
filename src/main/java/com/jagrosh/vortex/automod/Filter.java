@@ -208,6 +208,9 @@ public class Filter
     public static class Regex extends Item
     {
         public final static char CHAR = '`';
+        // 1メッセージあたりの照合時間の上限。フィルターはサーバー管理者が自由に書けるので、
+        // 極端に重い正規表現でメッセージの処理全体が止まらないようにする
+        private final static long MATCH_TIME_LIMIT_NANOS = 50_000_000L;
         public final Pattern pattern;
         
         public Regex(String pattern) throws PatternSyntaxException
@@ -218,7 +221,15 @@ public class Filter
         @Override
         public boolean test(String message)
         {
-            return pattern.matcher(message).find();
+            try
+            {
+                return pattern.matcher(new DeadlineCharSequence(message, System.nanoTime() + MATCH_TIME_LIMIT_NANOS)).find();
+            }
+            catch(DeadlineCharSequence.DeadlineExceededException tooSlow)
+            {
+                // 重すぎる正規表現は一致しなかったものとして扱う
+                return false;
+            }
         }
 
         @Override

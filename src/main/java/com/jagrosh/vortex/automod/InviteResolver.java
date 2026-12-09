@@ -1,5 +1,5 @@
 /*
- * Copyright 2018 John Grosh (john.a.grosh@gmail.com).
+ * Copyright 2018 John Grosh (jagrosh).
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,138 +16,95 @@
 package com.jagrosh.vortex.automod;
 
 import com.jagrosh.vortex.utils.FixedCache;
-import java.io.IOException;
-import java.time.OffsetDateTime;
-import java.util.Collections;
+import java.util.Collection;
 import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.ChannelType;
-import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Invite;
-import net.dv8tion.jda.api.utils.MiscUtil;
-import net.dv8tion.jda.internal.entities.InviteImpl;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
-import org.json.JSONObject;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
+ * 招待コードがどのサーバーのものかを調べる。
  *
  * @author John Grosh (john.a.grosh@gmail.com)
  */
 public class InviteResolver
 {
-    private final static String[] BASE_URLS = {"discordapp.com", "ptb.discordapp.com", "canary.discordapp.com", 
-        /*"discord.com",*/ "ptb.discord.com", "canary.discord.com", "discord.co", "watchanimeattheoffice.com", "discord.new"};
+    // 同じ招待コードを繰り返し問い合わせないための控えの数
+    private final static int CACHE_SIZE = 5000;
+    
     private final Logger log = LoggerFactory.getLogger(InviteResolver.class);
-    private final FixedCache<String,Long> cached = new FixedCache<>(5000);
-    private final OkHttpClient client = new OkHttpClient.Builder().build();
+    private final FixedCache<String,ResolvedInvite> cached = new FixedCache<>(CACHE_SIZE);
     
-    public Invite resolveFull(String code, JDA jda)
+    /**
+     * @return 招待先。一時的な失敗（通信エラー、レート制限など）で分からなかったときは {@link ResolvedInvite#UNDETERMINED}
+     */
+    public synchronized ResolvedInvite resolve(String code, JDA jda)
     {
-        return resolveFull(code, jda.getToken());
-    }
-    
-    public Invite resolveFull(String code, String token)
-    {
-        log.debug("Attempting to resolve " + code);
-        try
-        {
-            return getInvite(code, token);
-        }
-        catch(Exception ex)
-        {
-            return null;
-        }
-    }
-    
-    public long resolve(String code, JDA jda)
-    {
-        return resolve(code, jda.getToken());
-    }
-    
-    public long resolve(String code, String token)
-    {
-        log.debug("Attempting to resolve " + code);
         if(cached.contains(code))
             return cached.get(code);
+        ResolvedInvite resolved = fetch(code, jda);
+        // 一時的な失敗は控えない。控えると、通信が戻ったあともその招待コードを判定できなくなる
+        if(resolved.state() != ResolvedInvite.State.UNDETERMINED)
+            cached.put(code, resolved);
+        return resolved;
+    }
+    
+    private ResolvedInvite fetch(String code, JDA jda)
+    {
         try
         {
-            long guildId = getInviteGuild(code, token);
-            //long guildId = Invite.resolve(jda, code).complete(false).getGuild().getIdLong();
-            cached.put(code, guildId);
-            return guildId;
+            Invite invite = Invite.resolve(jda, code).complete();
+            return ResolvedInvite.toGuild(invite.getGuild() == null ? ResolvedInvite.NO_GUILD : invite.getGuild().getIdLong());
         }
-        catch(Exception ex)
+        catch(ErrorResponseException ex)
         {
-            cached.put(code, 0L);
-            return 0L;
+            if(ex.getErrorResponse() == ErrorResponse.UNKNOWN_INVITE)
+                return ResolvedInvite.INVALID;
+            log.warn(String.format("Unsuccessful resolving '%s': %s", code, ex.getMeaning()));
+            return ResolvedInvite.UNDETERMINED;
         }
-    }
-    
-    private long getInviteGuild(String code, String token) throws IOException
-    {
-        JSONObject json = getInviteJSON(code, token);
-        if(json != null)
-            return MiscUtil.parseSnowflake(json.getJSONObject("guild").getString("id"));
-        return 0L;
-    }
-    
-    private InviteImpl getInvite(String code, String token) throws IOException
-    {
-        JSONObject json = getInviteJSON(code, token);
-        if(json != null)
-        {   
-            Invite.Channel channel;
-            if(json.has("channel"))
-            {
-                JSONObject c = json.getJSONObject("channel");
-                channel = new InviteImpl.ChannelImpl(c.optLong("id"), c.optString("name"), c.optInt("type") == 0 ? ChannelType.TEXT : ChannelType.UNKNOWN);
-            }
-            else
-                channel = null;
-            Invite.Guild guild;
-            if(json.has("guild"))
-            {
-                JSONObject g = json.getJSONObject("guild");
-                guild = new InviteImpl.GuildImpl(g.optLong("id"), g.optString("icon"), g.optString("name"), g.optString("splash"), Guild.VerificationLevel.UNKNOWN, -1, -1, Collections.emptySet());
-            }
-            else
-                guild = null;
-            return new InviteImpl(null, code, false, null, 0, 0, false, OffsetDateTime.now(), 0, channel, guild, null, null, Invite.InviteType.GUILD);
-        }
-        return null;
-    }
-    
-    private JSONObject getInviteJSON(String code, String token) throws IOException
-    {
-        Response res = client.newCall(new Request.Builder().get()
-                .addHeader("Authorization", token)
-                .addHeader("User-Agent", "DiscordBot (VortexInviteResolver, 1.0)")
-                .url("https://" + rand(BASE_URLS) + "/api/invites/" + code)
-                .build()).execute();
-        if(res.isSuccessful())
+        catch(RuntimeException ex)
         {
-            return new JSONObject(res.body().string());
+            log.warn(String.format("Unsuccessful resolving '%s': %s", code, ex));
+            return ResolvedInvite.UNDETERMINED;
+        }
+    }
+    
+    /**
+     * 招待コードを調べた結果。
+     *
+     * @param state   調べられたか
+     * @param guildId 招待先のサーバーのID。サーバー以外（グループDMなど）への招待と、調べられなかったときは {@link #NO_GUILD}
+     */
+    public record ResolvedInvite(State state, long guildId)
+    {
+        public enum State
+        {
+            /** 使える招待 */
+            VALID,
+            /** 存在しない、または期限切れの招待コード */
+            INVALID,
+            /** 一時的な失敗（通信エラー、レート制限など）で調べられなかった */
+            UNDETERMINED
         }
         
-        // if it failed, log why (usually unknown invite or cloudflare issue)
-        try
+        public final static long NO_GUILD = 0L;
+        public final static ResolvedInvite INVALID = new ResolvedInvite(State.INVALID, NO_GUILD);
+        public final static ResolvedInvite UNDETERMINED = new ResolvedInvite(State.UNDETERMINED, NO_GUILD);
+        
+        public static ResolvedInvite toGuild(long guildId)
         {
-            String message = new JSONObject(res.body().string()).getString("message");
-            log.warn(String.format("Unsuccessful resolving '%s': %s", code, message));
+            return new ResolvedInvite(State.VALID, guildId);
         }
-        catch(Exception ex)
+        
+        /**
+         * @return このサーバー（guildId）でも、許可済みのサーバーでもない所への、使える招待ならtrue
+         */
+        public boolean isAdvertisementIn(long guildId, Collection<Long> whitelistedGuildIds)
         {
-            log.warn(String.format("Unsuccessful resolving '%s' | Headers: %s | Body: %s", code, 
-                    res.headers().toMultimap().toString(), res.body() == null ? null : res.body().string()));
+            return state == State.VALID && this.guildId != guildId && !whitelistedGuildIds.contains(this.guildId);
         }
-        return null;
-    }
-    
-    private <T> T rand(T[] items)
-    {
-        return items[(int)(Math.random() * items.length)];
     }
 }

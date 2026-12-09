@@ -8,3 +8,13 @@
 nb*.xml
 *.conf
 /nbproject/
+# Docker Composeに渡すトークンなど
+.env
+
+# 確認用の画像など
+artifacts/
+
+# ドキュメントのサイト（VitePress）
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/

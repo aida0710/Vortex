@@ -15,7 +15,10 @@
  */
 package com.jagrosh.vortex;
 
+import com.jagrosh.vortex.automod.DeadlineCharSequence;
+import com.jagrosh.vortex.automod.Filter;
 import com.jagrosh.vortex.automod.Filter.Glob;
+import com.jagrosh.vortex.database.managers.FilterManager;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -63,5 +66,34 @@ public class FilterTest
         glob = new Glob("get");
         assertTrue(glob.test("get the food"));
         assertFalse(glob.test("getthe food"));
+    }
+    
+    @Test
+    public void readingPastDeadlineThrows()
+    {
+        DeadlineCharSequence expired = new DeadlineCharSequence("abc", System.nanoTime() - 1);
+        assertThrows(DeadlineCharSequence.DeadlineExceededException.class, () -> expired.charAt(0));
+        
+        DeadlineCharSequence inTime = new DeadlineCharSequence("abc", System.nanoTime() + 60_000_000_000L);
+        assertEquals('a', inTime.charAt(0));
+    }
+    
+    @Test
+    public void heavyRegexReturnsWithinTimeLimit()
+    {
+        Filter.Regex regex = new Filter.Regex("^(a|aa)+$");
+        String text = "a".repeat(40) + "b";
+        long start = System.nanoTime();
+        assertFalse(regex.test(text));
+        long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
+        assertTrue("took " + elapsedMillis + "ms", elapsedMillis < 5000);
+    }
+    
+    @Test
+    public void filterNamesInJapaneseAreKeptAsIdentifiers()
+    {
+        assertEquals("暴言", FilterManager.shortnameOf("暴言"));
+        assertEquals("badwords2", FilterManager.shortnameOf("Bad Words-2"));
+        assertEquals("", FilterManager.shortnameOf("'; --"));
     }
 }

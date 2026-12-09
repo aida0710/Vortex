@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.database.managers;
 
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.easysql.DataManager;
 import com.jagrosh.easysql.DatabaseConnector;
 import com.jagrosh.easysql.SQLColumn;
@@ -40,7 +41,6 @@ public class PunishmentManager extends DataManager
 {
     public static final int MAX_STRIKES = 100;
     public static final int MAX_SET = 20;
-    private static final String STRIKES_TITLE = Action.STRIKE.getEmoji()+" Punishments";
     
     
     //public static final String DEFAULT_SETUP_MESSAGE = "\n" + Constants.WARNING + " It looks like you've set up some automoderation without assigning any punishments! "
@@ -165,17 +165,18 @@ public class PunishmentManager extends DataManager
         return Collections.EMPTY_LIST;
     }
     
-    public Field getAllPunishmentsDisplay(Guild guild)
+    public Field getAllPunishmentsDisplay(Guild guild, Localizer t)
     {
         List<Punishment> all = getAllPunishments(guild);
+        String title = Action.STRIKE.getEmoji() + " " + t.text("display.punishments.title");
         if(all.isEmpty())
-            return new Field(STRIKES_TITLE, "No strikes set!", true);
+            return new Field(title, t.text("display.punishments.none"), true);
         all.sort((a,b) -> a.numStrikes-b.numStrikes);
         StringBuilder sb = new StringBuilder();
         all.forEach(p -> sb.append("\n`").append(p.numStrikes).append(" ").append(Action.STRIKE.getEmoji()).append("`: **")
-                .append(FormatUtil.capitalize(p.action.name())).append("** ").append(p.action.getEmoji())
+                .append(t.text("punishment.name." + p.action.name())).append("** ").append(p.action.getEmoji())
                 .append(p.time>0 ? " "+FormatUtil.secondsToTimeCompact(p.time*60) : ""));
-        return new Field(STRIKES_TITLE, sb.toString().trim(), true);
+        return new Field(title, sb.toString().trim(), true);
     }
     
     public JSONObject getAllPunishmentsJson(Guild guild)

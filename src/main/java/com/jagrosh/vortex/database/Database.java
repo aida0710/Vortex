@@ -33,9 +33,14 @@ public class Database extends DatabaseConnector
     public final TempMuteManager tempmutes;
     public final TempBanManager tempbans;
     public final TempSlowmodeManager tempslowmodes;
-    public final PremiumManager premium;
     public final InviteWhitelistManager inviteWhitelist;
     public final FilterManager filters;
+    public final LockdownManager lockdowns; // ロックダウン中のチャンネル
+    public final ProtectionManager protection; // 参加時の検査・ハニーポット・サーバー破壊の検知の設定
+    public final GuildToggleManager toggles; // 有効・無効を切り替えるだけの機能
+    public final VerificationRoleManager verificationRoles; // 認証に通った人に付けるロール
+    public final VerificationRecordManager verificationRecords; // 認証の記録（サブアカウントの判定用）
+    public final SpamRuleManager spamRules; // 追加の検査（絵文字の数など）の設定
     
     public Database(String host, String user, String pass) throws Exception
     {
@@ -50,9 +55,14 @@ public class Database extends DatabaseConnector
         tempmutes = new TempMuteManager(this);
         tempbans = new TempBanManager(this);
         tempslowmodes = new TempSlowmodeManager(this);
-        premium = new PremiumManager(this);
         inviteWhitelist = new InviteWhitelistManager(this);
         filters = new FilterManager(this);
+        spamRules = new SpamRuleManager(this);
+        lockdowns = new LockdownManager(this);
+        protection = new ProtectionManager(this);
+        toggles = new GuildToggleManager(this);
+        verificationRoles = new VerificationRoleManager(this);
+        verificationRecords = new VerificationRecordManager(this);
         
         init();
     }

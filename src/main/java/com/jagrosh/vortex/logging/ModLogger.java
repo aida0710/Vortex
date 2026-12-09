@@ -15,10 +15,13 @@
  */
 package com.jagrosh.vortex.logging;
 
+import com.jagrosh.vortex.Constants;
+import java.util.Collections;
 import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.AutoMod;
 import com.jagrosh.vortex.database.managers.GuildSettingsDataManager.GuildSettings;
+import com.jagrosh.vortex.i18n.Localizer;
 import com.jagrosh.vortex.utils.FixedCache;
 import com.jagrosh.vortex.utils.FormatUtil;
 import com.jagrosh.vortex.utils.LogUtil;
@@ -35,13 +38,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import net.dv8tion.jda.api.MessageBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.audit.AuditLogChange;
 import net.dv8tion.jda.api.audit.AuditLogEntry;
 import net.dv8tion.jda.api.audit.AuditLogKey;
 import net.dv8tion.jda.api.entities.*;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.exceptions.PermissionException;
+import net.dv8tion.jda.api.utils.FileUpload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,9 +57,22 @@ import org.slf4j.LoggerFactory;
 public class ModLogger
 {
     private final static Logger LOG = LoggerFactory.getLogger(ModLogger.class);
+    // ケース番号を探すときにさかのぼる、モデレーションログのメッセージ数
+    private final static int CASE_SEARCH_MESSAGES = 100;
+    // ログの行「`[HH:mm:ss]` `[番号]` …」で、番号が始まる位置
+    private final static int CASE_NUMBER_OFFSET = 15;
+    
     private final HashMap<Long,Integer> caseNum = new HashMap<>();
     private final HashSet<Long> needsUpdate = new HashSet<>();
-    private final FixedCache<String, CompletableFuture<Message>> banLogCache = new FixedCache<>(1000);
+    // BANのあと、この分数以内に同じモデレーターがBANを解除したら、ソフトBANとして扱う
+    private final static int SOFTBAN_WINDOW_MINUTES = 2;
+    
+    /**
+     * モデレーションログに書いたBANの行。あとでソフトBANと分かったときに、同じケース番号で書き直すために覚えておく。
+     */
+    private record BanLog(CompletableFuture<Message> message, OffsetDateTime time, int caseNumber) {}
+    
+    private final FixedCache<String, BanLog> banLogCache = new FixedCache<>(1000);
     private final Vortex vortex;
     private boolean isStarted = false;
     
@@ -148,11 +166,11 @@ public class ModLogger
         }
         if(m==null)
             return num==-1 ? -4 : -3;
-        m.editMessage(m.getContentRaw().replaceAll("(?is)\n`\\[ Reason \\]` .+", "\n`[ Reason ]` "+FormatUtil.filterEveryone(reason))).queue();
+        m.editMessage(LogUtil.withReason(m.getContentRaw(), FormatUtil.filterEveryone(reason))).queue();
         return thiscase;
     }
     
-    public void postCleanCase(Member moderator, OffsetDateTime now, int numMessages, TextChannel target, String criteria, String reason, MessageEmbed embed)
+    public void postCleanCase(Member moderator, OffsetDateTime now, int numMessages, GuildMessageChannel target, String criteria, String reason, FileUpload deletedMessages)
     {
         TextChannel modlog = vortex.getDatabase().settings.getSettings(moderator.getGuild()).getModLogChannel(moderator.getGuild());
         if(modlog==null || !modlog.canTalk())
@@ -161,12 +179,10 @@ public class ModLogger
         {
             try
             {
-                modlog.sendMessage(new MessageBuilder()
-                        .setEmbed(embed)
-                        .append(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(now, 
+                modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogCleanFormat(vortex.localizer(moderator.getGuild()), now, 
                                 vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), 
                                 i, moderator.getUser(), numMessages, target, criteria, reason)))
-                        .build()).queue();
+                        .addFiles(deletedMessages).queue();
             }
             catch(PermissionException ignore) {}
         });
@@ -179,7 +195,7 @@ public class ModLogger
             return;
         getCaseNumberAsync(modlog, i -> 
         {
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogStrikeFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogStrikeFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), givenStrikes, oldStrikes, newStrikes, target, reason))).queue();
         });
@@ -192,7 +208,7 @@ public class ModLogger
             return;
         getCaseNumberAsync(modlog, i -> 
         {
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogPardonFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogPardonFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), pardonedStrikes, oldStrikes, newStrikes, target, reason))).queue();
         });
@@ -206,10 +222,23 @@ public class ModLogger
         getCaseNumberAsync(modlog, i -> 
         {
             
-            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogRaidFormat(now, 
+            modlog.sendMessage(FormatUtil.filterEveryone(LogUtil.modlogRaidFormat(vortex.localizer(moderator.getGuild()), now, 
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), enabled, reason))).queue();
         });
+    }
+    
+    /**
+     * ケースではない知らせ（サーバー破壊の検知など）を、モデレーションログのチャンネルに書く。
+     * チャンネルが未設定か、書けないときは何もしない。
+     */
+    public void postAlert(Guild guild, String alert)
+    {
+        TextChannel modlog = vortex.getDatabase().settings.getSettings(guild).getModLogChannel(guild);
+        if(modlog == null || !modlog.canTalk())
+            return;
+        modlog.sendMessage(FormatUtil.filterEveryone(Constants.WARNING + " " + alert))
+                .setAllowedMentions(Collections.emptySet()).queue(sent -> {}, failure -> {});
     }
     
     public void postPseudoCase(Member moderator, OffsetDateTime now, Action act, User target, int minutes, String reason)
@@ -221,8 +250,8 @@ public class ModLogger
         getCaseNumberAsync(modlog, i -> 
         {
             modlog.sendMessage(FormatUtil.filterEveryone(minutes > 0 ? 
-                            LogUtil.modlogTimeFormat(now, timezone, i, moderator.getUser(), act, minutes, target, reason) :
-                            LogUtil.modlogUserFormat(now, timezone, i, moderator.getUser(), act, target, reason))).queue();
+                            LogUtil.modlogTimeFormat(vortex.localizer(moderator.getGuild()), now, timezone, i, moderator.getUser(), act, minutes, target, reason) :
+                            LogUtil.modlogUserFormat(vortex.localizer(moderator.getGuild()), now, timezone, i, moderator.getUser(), act, target, reason))).queue();
         });
     }
     
@@ -307,6 +336,7 @@ public class ModLogger
                     if(target==null)
                         target = modlog.getJDA().retrieveUserById(ale.getTargetIdLong()).submit().get(5, TimeUnit.SECONDS);
                     ZoneId timezone = vortex.getDatabase().settings.getSettings(guild).getTimezone();
+                    Localizer t = vortex.localizer(guild);
                     if(mod.isBot())
                     {
                         ParsedAuditReason parsed = LogUtil.parse(guild, reason);
@@ -329,14 +359,16 @@ public class ModLogger
                     {
                         if(banLogCache.contains(banCacheKey))
                         {
-                            Message banMsg = banLogCache.get(banCacheKey).get(5, TimeUnit.SECONDS);
-                            if(banMsg != null && banMsg.getTimeCreated().plusMinutes(2).isAfter(ale.getTimeCreated()))
+                            BanLog banLog = banLogCache.get(banCacheKey);
+                            Message banMsg = banLog.message().get(5, TimeUnit.SECONDS);
+                            if(banMsg != null && banMsg.getTimeCreated().plusMinutes(SOFTBAN_WINDOW_MINUTES).isAfter(ale.getTimeCreated()))
                             {
                                 // This is a softban, because the user was banned by the same mod within the past 2 minutes
-                                // We need to edit the existing modlog entry instead of making a new one
-                                banMsg.editMessage(banMsg.getContentRaw()
-                                        .replaceFirst(Action.BAN.getEmoji(), Action.SOFTBAN.getEmoji())
-                                        .replaceFirst(Action.BAN.getVerb(), Action.SOFTBAN.getVerb())).queue();
+                                // We need to edit the existing modlog entry instead of making a new one.
+                                // BANの行の語を置き換えるのではなく、同じケース番号でソフトBANの行を作り直す（行の文は言語で変わるため）。
+                                // 理由は、今の行に書かれているもの（/reason で直されているかもしれない）を引き継ぐ
+                                banMsg.editMessage(FormatUtil.filterEveryone(LogUtil.modlogUserFormat(t, banLog.time(), timezone, banLog.caseNumber(), 
+                                        mod, Action.SOFTBAN, target, LogUtil.reasonOf(banMsg.getContentRaw())))).queue();
                                 continue;
                             }
                             vortex.getDatabase().tempbans.clearBan(guild, ale.getTargetIdLong());
@@ -346,11 +378,12 @@ public class ModLogger
                     {
                         vortex.getDatabase().tempmutes.removeMute(guild, ale.getTargetIdLong());
                     }
+                    int caseNumber = getCaseNumber(modlog);
                     String msg = FormatUtil.filterEveryone(minutes > 0 ? 
-                            LogUtil.modlogTimeFormat(ale.getTimeCreated(), timezone, getCaseNumber(modlog), mod, act, minutes, target, reason) :
-                            LogUtil.modlogUserFormat(ale.getTimeCreated(), timezone, getCaseNumber(modlog), mod, act, target, reason));
+                            LogUtil.modlogTimeFormat(t, ale.getTimeCreated(), timezone, caseNumber, mod, act, minutes, target, reason) :
+                            LogUtil.modlogUserFormat(t, ale.getTimeCreated(), timezone, caseNumber, mod, act, target, reason));
                     if(act==Action.BAN)
-                        banLogCache.put(banCacheKey, modlog.sendMessage(msg).submit());
+                        banLogCache.put(banCacheKey, new BanLog(modlog.sendMessage(msg).submit(), ale.getTimeCreated(), caseNumber));
                     else
                         modlog.sendMessage(msg).queue();
                 }
@@ -369,38 +402,21 @@ public class ModLogger
     
     private int getCaseNumber(TextChannel tc) // not async
     {
-        if(caseNum.containsKey(tc.getGuild().getIdLong()))
-        {
-            int num = caseNum.get(tc.getGuild().getIdLong());
-            caseNum.put(tc.getGuild().getIdLong(), num+1);
-            return num;
-        }
-        else
-        {
-            int num;
-            for(Message m: tc.getHistory().retrievePast(100).complete())
-            {
-                num = getCaseNumber(m);
-                if(num!=-1)
-                {
-                    caseNum.put(tc.getGuild().getIdLong(), num+2);
-                    return num+1;
-                }
-            }
-            caseNum.put(tc.getGuild().getIdLong(), 2);
-            return 1;
-        }
+        Integer known = takeKnownCaseNumber(tc.getGuild());
+        if(known != null)
+            return known;
+        return takeCaseNumberAfter(tc.getGuild(), tc.getHistory().retrievePast(CASE_SEARCH_MESSAGES).complete());
     }
     
     private int getCaseNumber(Message m)
     {
-        if(!vortex.getShardManager().getBotIds().contains(m.getAuthor().getIdLong()))
+        if(m.getAuthor().getIdLong() != m.getJDA().getSelfUser().getIdLong())
             return -1;
         if(!m.getContentRaw().startsWith("`["))
             return -1;
         try
         {
-            return Integer.parseInt(m.getContentRaw().substring(15, m.getContentRaw().indexOf("]` ",15)));
+            return Integer.parseInt(m.getContentRaw().substring(CASE_NUMBER_OFFSET, m.getContentRaw().indexOf("]` ",CASE_NUMBER_OFFSET)));
         }
         catch(Exception e)
         {
@@ -410,30 +426,40 @@ public class ModLogger
     
     private void getCaseNumberAsync(TextChannel tc, Consumer<Integer> result)
     {
-        if(caseNum.containsKey(tc.getGuild().getIdLong()))
-        {
-            int num = caseNum.get(tc.getGuild().getIdLong());
-            caseNum.put(tc.getGuild().getIdLong(), num+1);
-            result.accept(num);
-        }
+        Integer known = takeKnownCaseNumber(tc.getGuild());
+        if(known != null)
+            result.accept(known);
         else
+            tc.getHistory().retrievePast(CASE_SEARCH_MESSAGES).queue(list -> result.accept(takeCaseNumberAfter(tc.getGuild(), list)));
+    }
+    
+    /**
+     * @return 次に使うケース番号。このサーバーの番号をまだ数えていなければnull
+     */
+    private Integer takeKnownCaseNumber(Guild guild)
+    {
+        synchronized(caseNum)
         {
-            tc.getHistory().retrievePast(100).queue(list -> 
-            {
-                int num;
-                for(Message m: list)
-                {
-                    num = getCaseNumber(m);
-                    if(num!=-1)
-                    {
-                        caseNum.put(tc.getGuild().getIdLong(), num+2);
-                        result.accept(num+1);
-                        return;
-                    }
-                }
-                caseNum.put(tc.getGuild().getIdLong(), 2);
-                result.accept(1);
-            });
+            Integer num = caseNum.get(guild.getIdLong());
+            if(num != null)
+                caseNum.put(guild.getIdLong(), num+1);
+            return num;
+        }
+    }
+    
+    /**
+     * モデレーションログの直近のメッセージから最後のケース番号を探し、その次の番号を返す。
+     */
+    private int takeCaseNumberAfter(Guild guild, List<Message> recentModlogMessages)
+    {
+        synchronized(caseNum)
+        {
+            // 履歴を取得している間に、別のスレッドが先に数え終えていることがある
+            Integer known = caseNum.get(guild.getIdLong());
+            if(known == null)
+                known = recentModlogMessages.stream().mapToInt(this::getCaseNumber).filter(num -> num != -1).findFirst().orElse(0) + 1;
+            caseNum.put(guild.getIdLong(), known+1);
+            return known;
         }
     }
     
