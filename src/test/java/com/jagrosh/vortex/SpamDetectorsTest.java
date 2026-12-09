@@ -15,6 +15,8 @@ package com.jagrosh.vortex;
 
 import com.jagrosh.vortex.automod.RateWindow;
 import com.jagrosh.vortex.automod.SpamDetectors;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -59,6 +61,19 @@ public class SpamDetectorsTest
         assertFalse(SpamDetectors.containsZalgo("ที่นี่ น้ำ ผู้ใหญ่ ก็")); // タイ語
         assertFalse(SpamDetectors.containsZalgo("Tiếng Việt, café, naïve"));
         assertFalse(SpamDetectors.containsZalgo("❤️❤️❤️❤️❤️ 👨‍👩‍👧‍👦"));
+    }
+    
+    @Test
+    public void discordTokensAreFoundButSimilarLookingTextIsNot()
+    {
+        // 本物の形のトークンを、その場で組み立てる（ソースに書くと、秘密の検査に掛かる）
+        String userIdPart = Base64.getUrlEncoder().withoutPadding().encodeToString("123456789012345678".getBytes(StandardCharsets.US_ASCII));
+        String token = userIdPart + "." + "AbCdEf" + "." + "x".repeat(27);
+        assertTrue(SpamDetectors.containsDiscordToken("token = " + token));
+        assertTrue(SpamDetectors.containsDiscordToken("client.run('" + token + "')"));
+        assertFalse(SpamDetectors.containsDiscordToken("aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccccc"));
+        assertFalse(SpamDetectors.containsDiscordToken("https://example.com/files/report-2026-final.version2.pdf"));
+        assertFalse(SpamDetectors.containsDiscordToken("こんにちは。今日は 1.2.3 を公開しました。"));
     }
     
     @Test

@@ -13,6 +13,8 @@
  */
 package com.jagrosh.vortex.automod;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,6 +38,11 @@ public final class SpamDetectors
     
     // 1文字にこれ以上の結合文字が続いたらZalgoとみなす。タイ語やベトナム語の正しい表記は、多くても2〜3個
     private final static int ZALGO_STACKED_MARKS = 4;
+    
+    // Discordのトークンの形: 「ユーザーIDのBase64」.「発行時刻」.「署名」
+    private final static Pattern TOKEN_SHAPE = Pattern.compile("(?<![\\w-])([A-Za-z0-9_-]{23,28})\\.[A-Za-z0-9_-]{6,7}\\.[A-Za-z0-9_-]{27,}");
+    // DiscordのユーザーIDの桁数の下限
+    private final static int MIN_USER_ID_DIGITS = 17;
     
     private final static Pattern LINK = Pattern.compile("(?i)\\bhttps?://\\S+");
     
@@ -95,6 +102,32 @@ public final class SpamDetectors
         boolean isVariationSelector = codePoint >= 0xFE00 && codePoint <= 0xFE0F;
         boolean isKanaVoicingMark = codePoint == 0x3099 || codePoint == 0x309A;
         return !isVariationSelector && !isKanaVoicingMark;
+    }
+    
+    /**
+     * @return Discordのトークン（Botやアカウントのログインに使う秘密の文字列）を含むならtrue。
+     *         形だけでなく、先頭の部分がユーザーIDをBase64にしたものであることも確かめる（似た形の文字列での誤検知を減らす）
+     */
+    public static boolean containsDiscordToken(String text)
+    {
+        Matcher candidate = TOKEN_SHAPE.matcher(text);
+        while(candidate.find())
+            if(isEncodedUserId(candidate.group(1)))
+                return true;
+        return false;
+    }
+    
+    private static boolean isEncodedUserId(String base64)
+    {
+        try
+        {
+            String decoded = new String(Base64.getUrlDecoder().decode(base64), StandardCharsets.US_ASCII);
+            return decoded.length() >= MIN_USER_ID_DIGITS && decoded.chars().allMatch(Character::isDigit);
+        }
+        catch(IllegalArgumentException notBase64)
+        {
+            return false;
+        }
     }
     
     public static boolean containsLink(String text)

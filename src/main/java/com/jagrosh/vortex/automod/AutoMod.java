@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.automod;
 
+import com.jagrosh.vortex.database.managers.GuildToggleManager.GuildToggle;
 import java.time.Duration;
 import com.jagrosh.vortex.utils.LogUtil;
 import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
@@ -325,6 +326,10 @@ public class AutoMod
     public void performAutomod(Message message, boolean isEdit) 
     {
         GuildMessageChannel channel = message.getGuildChannel();
+        
+        // トークンは、貼った本人を守るために消す。モデレーターや管理者が貼った場合も同じなので、対象外の判定より前に見る
+        if(deletedLeakedToken(message))
+            return;
         
         //ignore users with Manage Messages, Kick Members, Ban Members, Manage Server, or anyone the bot can't interact with
         if(!shouldPerformAutomod(message.getMember(), channel))
@@ -663,6 +668,24 @@ public class AutoMod
             currentStatus.appendReason("automod.reason.referral");
             currentStatus.deleteMessage();
         }
+    }
+    
+    /**
+     * @return Discordのトークンを含むメッセージで、削除したならtrue。貼った人は被害者なので、ストライクは与えない
+     */
+    private boolean deletedLeakedToken(Message message)
+    {
+        if(message.getAuthor().isBot() || !vortex.getDatabase().toggles.isEnabled(message.getGuild(), GuildToggle.TOKEN_GUARD)
+                || !SpamDetectors.containsDiscordToken(message.getContentRaw()))
+            return false;
+        // メッセージログに本文（トークン）を書き写さないよう、消す前に覚えている本文を捨てる
+        vortex.getMessageCache().pullMessage(message.getGuild(), message.getIdLong());
+        message.delete().reason("Automod").queue(success -> {}, failure -> {});
+        GuildMessageChannel channel = message.getGuildChannel();
+        if(channel.canTalk())
+            channel.sendMessage(message.getAuthor().getAsMention() + " " + Constants.WARNING + " " 
+                    + vortex.localizer(message.getGuild()).text("automod.warning.token")).queue(success -> {}, failure -> {});
+        return true;
     }
     
     /**

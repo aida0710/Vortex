@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.commands.automod;
 
+import com.jagrosh.vortex.database.managers.GuildToggleManager.GuildToggle;
 import com.jagrosh.vortex.config.SpamRuleSetting;
 import com.jagrosh.vortex.automod.SpamRule;
 import java.util.Map;
@@ -56,6 +57,7 @@ public class AutomodCommand extends AdminCommand
     }
 
     private final static String LIMIT_OPTION = "limit";
+    private final static String TOKENS_SUBCOMMAND = "tokens";
     // 追加の検査のサブコマンドの説明（英語。日本語訳は command_descriptions_ja.properties）
     private final static Map<SpamRule, String> SPAM_RULE_DESCRIPTIONS = Map.of(
             SpamRule.EMOJIS, "Sets strikes for messages with too many emojis",
@@ -100,6 +102,8 @@ public class AutomodCommand extends AdminCommand
             new SubcommandData("resolvelinks", "Sets whether links are followed to find invites and referral links behind redirects")
                     .addOption(OptionType.BOOLEAN, ENABLED_OPTION, "Whether to resolve links", true)
         );
+        command.addSubcommands(new SubcommandData(TOKENS_SUBCOMMAND, "Sets whether messages containing a Discord token are deleted (no strikes)")
+                .addOption(OptionType.BOOLEAN, ENABLED_OPTION, "Whether to delete messages that contain a Discord token", true));
         for(SpamRule rule: SpamRule.values())
         {
             SubcommandData subcommand = new SubcommandData(rule.key, SPAM_RULE_DESCRIPTIONS.get(rule)).addOptions(strikes());
@@ -124,6 +128,13 @@ public class AutomodCommand extends AdminCommand
         SpamRule spamRule = SpamRule.ofKey(event.getSubcommandName());
         try
         {
+            if(event.getSubcommandName().equals(TOKENS_SUBCOMMAND))
+            {
+                boolean enabled = event.getOption(ENABLED_OPTION, OptionMapping::getAsBoolean);
+                vortex.getDatabase().toggles.setEnabled(event.getGuild(), GuildToggle.TOKEN_GUARD, enabled);
+                event.reply(Replies.success(t.text(enabled ? "automod.tokensOn" : "automod.tokensOff"))).queue();
+                return;
+            }
             if(spamRule != null)
             {
                 event.reply(Replies.success(setSpamRule(event, spamRule))).queue();

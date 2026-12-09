@@ -15,6 +15,7 @@
  */
 package com.jagrosh.vortex.commands.settings;
 
+import com.jagrosh.vortex.utils.LogUtil;
 import com.jagrosh.vortex.Constants;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.commands.AdminCommand;
@@ -45,6 +46,7 @@ public class SetupCommand extends AdminCommand
             Permission.VOICE_CONNECT, Permission.VOICE_SPEAK};
     
     // /setup automod で入れる推奨値
+    private final static String EXTERNAL_APPS_SUBCOMMAND = "externalapps";
     private final static int DEFAULT_INVITE_STRIKES = 2;
     private final static int DEFAULT_REFERRAL_STRIKES = 3;
     private final static int DEFAULT_COPYPASTA_STRIKES = 1;
@@ -68,7 +70,8 @@ public class SetupCommand extends AdminCommand
     {
         return guildCommand("setup", "Sets up a feature with recommended settings").addSubcommands(
             new SubcommandData("automod", "Enables the recommended automod settings; settings already made are kept"),
-            new SubcommandData("muterole", "Creates the 'Muted' role (or updates the existing one) and denies it in every channel")
+            new SubcommandData("muterole", "Creates the 'Muted' role (or updates the existing one) and denies it in every channel"),
+            new SubcommandData(EXTERNAL_APPS_SUBCOMMAND, "Removes the Use External Apps permission from @everyone to stop spam through user-installed apps")
         );
     }
 
@@ -79,6 +82,11 @@ public class SetupCommand extends AdminCommand
         if(event.getSubcommandName().equals("automod"))
         {
             event.reply(setUpAutomod(t, event.getGuild())).queue();
+            return;
+        }
+        if(event.getSubcommandName().equals(EXTERNAL_APPS_SUBCOMMAND))
+        {
+            removeExternalAppsFromEveryone(event);
             return;
         }
         if(!ensureBotPermissions(event, Permission.MANAGE_ROLES, Permission.MANAGE_PERMISSIONS))
@@ -97,6 +105,28 @@ public class SetupCommand extends AdminCommand
         // 全チャンネルの権限を書き換えるので時間がかかる。応答を保留して別スレッドで進める
         event.deferReply().queue();
         runDeferred(event, () -> event.getHook().sendMessage(setUpMutedRole(t, event.getGuild(), existing)).queue());
+    }
+    
+    /**
+     * 利用者が自分のアカウントに入れたアプリ（外部アプリ）のコマンドを、このサーバーで全員に見える形では使えなくする。
+     * 権限を外すと、外部アプリの応答は実行した本人にだけ見えるようになるので、スパムに使えなくなる。
+     */
+    private void removeExternalAppsFromEveryone(SlashCommandInteractionEvent event)
+    {
+        Localizer t = text(event);
+        // Discordは、Bot自身が持っていない権限を、Botにロールから外させない
+        if(!ensureBotPermissions(event, Permission.MANAGE_ROLES, Permission.USE_EXTERNAL_APPLICATIONS))
+            return;
+        Role everyone = event.getGuild().getPublicRole();
+        if(!everyone.hasPermission(Permission.USE_EXTERNAL_APPLICATIONS))
+        {
+            event.reply(Replies.success(t.text("setup.externalAppsAlreadyOff"))).queue();
+            return;
+        }
+        everyone.getManager().revokePermissions(Permission.USE_EXTERNAL_APPLICATIONS)
+                .reason(LogUtil.auditReasonFormat(event.getMember(), "Setup: external apps")).queue(
+                done -> event.reply(Replies.success(t.text("setup.externalAppsOff"))).queue(), 
+                failure -> event.reply(Replies.error(t.text("setup.externalAppsFailed"))).queue());
     }
     
     private String setUpAutomod(Localizer t, Guild guild)
