@@ -19,6 +19,7 @@ import com.jagrosh.vortex.commands.Replies;
 import com.jagrosh.vortex.commands.SlashCommand;
 import com.jagrosh.vortex.config.InvalidSettingException;
 import com.jagrosh.vortex.database.managers.AutomodManager;
+import com.jagrosh.vortex.database.managers.GuildToggleManager.GuildToggle;
 import com.jagrosh.vortex.database.managers.ProtectionManager;
 import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
 import com.jagrosh.vortex.i18n.Localizer;
@@ -32,7 +33,7 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 
 /**
- * サーバーを守るための設定のコマンド（参加時の検査、ハニーポット、サーバー破壊の検知）。
+ * サーバーを守るための設定のコマンド（参加時の検査、ハニーポット、サーバー破壊の検知、Botの追加の対処）。
  */
 public final class ProtectionCommands
 {
@@ -46,7 +47,7 @@ public final class ProtectionCommands
     
     public static List<SlashCommand> all(Vortex vortex)
     {
-        return List.of(new JoinGateCommand(vortex), new HoneypotCommand(vortex), new NukeAlertCommand(vortex));
+        return List.of(new JoinGateCommand(vortex), new HoneypotCommand(vortex), new NukeAlertCommand(vortex), new BotGateCommand(vortex));
     }
     
     private static class JoinGateCommand extends AdminCommand
@@ -157,6 +158,7 @@ public final class ProtectionCommands
     private static class NukeAlertCommand extends AdminCommand
     {
         private final static String ACTIONS_OPTION = "actions";
+        private final static String QUARANTINE_OPTION = "quarantine";
         
         private NukeAlertCommand(Vortex vortex)
         {
@@ -168,7 +170,8 @@ public final class ProtectionCommands
         {
             return guildCommand("nukealert", "Views or sets the alert for many destructive actions by one user")
                     .addOptions(new OptionData(OptionType.INTEGER, ACTIONS_OPTION, "Alert when one user does more than this many destructive actions in a minute (0 to disable)", false)
-                            .setRequiredRange(0, MAX_NUKE_ALERT_ACTIONS));
+                            .setRequiredRange(0, MAX_NUKE_ALERT_ACTIONS))
+                    .addOption(OptionType.BOOLEAN, QUARANTINE_OPTION, "Also remove dangerous roles from the user (bots are kicked) instead of only alerting", false);
         }
 
         @Override
@@ -184,6 +187,9 @@ public final class ProtectionCommands
             }
             if(actions != null)
                 protection.setNukeAlertActions(event.getGuild(), actions);
+            Boolean quarantine = event.getOption(QUARANTINE_OPTION, OptionMapping::getAsBoolean);
+            if(quarantine != null)
+                vortex.getDatabase().toggles.setEnabled(event.getGuild(), GuildToggle.NUKE_QUARANTINE, quarantine);
             int current = protection.getSettings(event.getGuild()).nukeAlertActions();
             if(current == 0)
             {
@@ -191,8 +197,36 @@ public final class ProtectionCommands
                 return;
             }
             boolean hasModLog = vortex.getDatabase().settings.getSettings(event.getGuild()).getModLogChannel(event.getGuild()) != null;
-            event.reply(Replies.success(t.text("nukealert.on", current)) 
+            boolean quarantines = vortex.getDatabase().toggles.isEnabled(event.getGuild(), GuildToggle.NUKE_QUARANTINE);
+            event.reply(Replies.success(t.text("nukealert.on", current) + "\n" + t.text(quarantines ? "nukealert.quarantineOn" : "nukealert.quarantineOff")) 
                     + (hasModLog ? "" : "\n" + Replies.warning(t.text("nukealert.needsModLog")))).queue();
+        }
+    }
+    
+    private static class BotGateCommand extends AdminCommand
+    {
+        private final static String ENABLED_OPTION = "enabled";
+        
+        private BotGateCommand(Vortex vortex)
+        {
+            super(vortex);
+        }
+
+        @Override
+        public SlashCommandData data()
+        {
+            return guildCommand("botgate", "Views or sets whether bots added by untrusted members are kicked")
+                    .addOption(OptionType.BOOLEAN, ENABLED_OPTION, "Kick bots unless added by the owner or someone above my highest role", false);
+        }
+
+        @Override
+        public void execute(SlashCommandInteractionEvent event)
+        {
+            Boolean enabled = event.getOption(ENABLED_OPTION, OptionMapping::getAsBoolean);
+            if(enabled != null)
+                vortex.getDatabase().toggles.setEnabled(event.getGuild(), GuildToggle.BOT_GATE, enabled);
+            boolean current = vortex.getDatabase().toggles.isEnabled(event.getGuild(), GuildToggle.BOT_GATE);
+            event.reply(Replies.success(text(event).text(current ? "botgate.on" : "botgate.off"))).queue();
         }
     }
 }

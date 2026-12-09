@@ -111,6 +111,7 @@ public class ToolCommands
                     .put("automod", db.automod.getSettingsJson(guild))
                     .put("spamRules", db.spamRules.getRulesJson(guild))
                     .put("protection", db.protection.getSettingsJson(guild))
+                    .put("enabledFeatures", db.toggles.getEnabledJson(guild))
                     .put("settings", db.settings.getSettingsJson(guild))
                     .put("ignores", db.ignores.getIgnoresJson(guild))
                     .put("strikes", db.strikes.getAllStrikesJson(guild))

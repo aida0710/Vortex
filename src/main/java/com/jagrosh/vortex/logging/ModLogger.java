@@ -15,6 +15,8 @@
  */
 package com.jagrosh.vortex.logging;
 
+import com.jagrosh.vortex.Constants;
+import java.util.Collections;
 import com.jagrosh.vortex.Action;
 import com.jagrosh.vortex.Vortex;
 import com.jagrosh.vortex.automod.AutoMod;
@@ -224,6 +226,19 @@ public class ModLogger
                     vortex.getDatabase().settings.getSettings(moderator.getGuild()).getTimezone(), i, 
                     moderator.getUser(), enabled, reason))).queue();
         });
+    }
+    
+    /**
+     * ケースではない知らせ（サーバー破壊の検知など）を、モデレーションログのチャンネルに書く。
+     * チャンネルが未設定か、書けないときは何もしない。
+     */
+    public void postAlert(Guild guild, String alert)
+    {
+        TextChannel modlog = vortex.getDatabase().settings.getSettings(guild).getModLogChannel(guild);
+        if(modlog == null || !modlog.canTalk())
+            return;
+        modlog.sendMessage(FormatUtil.filterEveryone(Constants.WARNING + " " + alert))
+                .setAllowedMentions(Collections.emptySet()).queue(sent -> {}, failure -> {});
     }
     
     public void postPseudoCase(Member moderator, OffsetDateTime now, Action act, User target, int minutes, String reason)

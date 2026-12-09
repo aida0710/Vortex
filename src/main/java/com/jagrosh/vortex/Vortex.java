@@ -16,6 +16,7 @@
 package com.jagrosh.vortex;
 
 import com.jagrosh.vortex.automod.AutoMod;
+import com.jagrosh.vortex.automod.BotGate;
 import com.jagrosh.vortex.automod.NukeWatcher;
 import com.jagrosh.vortex.automod.StrikeHandler;
 import com.jagrosh.vortex.commands.CommandRegistry;
@@ -75,6 +76,7 @@ public class Vortex
     private final AutoMod automod;
     private final StrikeHandler strikehandler;
     private final NukeWatcher nukeWatcher;
+    private final BotGate botGate;
     private final ModerationService moderation;
     private final GuildConfigService guildConfig;
     private final Messages messageCatalog = new Messages();
@@ -100,6 +102,7 @@ public class Vortex
         automod = new AutoMod(this, config);
         strikehandler = new StrikeHandler(this);
         nukeWatcher = new NukeWatcher(this);
+        botGate = new BotGate(this);
         moderation = new ModerationService(this);
         guildConfig = new GuildConfigService(this);
         shards = DefaultShardManagerBuilder.create(config.getString("bot-token"), Constants.INTENTS)
@@ -208,6 +211,11 @@ public class Vortex
     public NukeWatcher getNukeWatcher()
     {
         return nukeWatcher;
+    }
+    
+    public BotGate getBotGate()
+    {
+        return botGate;
     }
     
     public ModerationService getModerationService()

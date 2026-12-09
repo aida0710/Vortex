@@ -105,6 +105,7 @@ public class Listener implements EventListener
         else if (event instanceof GuildAuditLogEntryCreateEvent auditLogged)
         {
             vortex.getNukeWatcher().onAuditLogEntry(auditLogged);
+            vortex.getBotGate().onAuditLogEntry(auditLogged);
         }
         else if (event instanceof GuildMemberJoinEvent joined)
         {

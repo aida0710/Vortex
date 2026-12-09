@@ -18,6 +18,7 @@ package com.jagrosh.vortex;
 import com.jagrosh.vortex.automod.SpamRule;
 import com.jagrosh.vortex.config.SpamRuleSetting;
 import com.jagrosh.vortex.database.Database;
+import com.jagrosh.vortex.database.managers.GuildToggleManager.GuildToggle;
 import com.jagrosh.vortex.database.managers.ProtectionManager.ProtectionSettings;
 import java.lang.reflect.Proxy;
 import net.dv8tion.jda.api.entities.Guild;
@@ -69,6 +70,23 @@ public class DatabaseTest
         
         database.protection.setHoneypot(guild, 0L, 0);
         assertEquals(new ProtectionSettings(24, true, 0L, 0, 10), database.protection.getSettings(guild));
+        database.shutdown();
+    }
+    
+    @Test
+    public void togglesAreOffUntilEnabledAndCanBeTurnedOffAgain() throws Exception
+    {
+        Database database = new Database("mem:vortex-toggles", "sa", "");
+        Guild guild = guildWithId(1234L);
+        assertFalse(database.toggles.isEnabled(guild, GuildToggle.BOT_GATE));
+        
+        database.toggles.setEnabled(guild, GuildToggle.BOT_GATE, true);
+        database.toggles.setEnabled(guild, GuildToggle.BOT_GATE, true);
+        assertTrue(database.toggles.isEnabled(guild, GuildToggle.BOT_GATE));
+        assertFalse(database.toggles.isEnabled(guild, GuildToggle.NUKE_QUARANTINE));
+        
+        database.toggles.setEnabled(guild, GuildToggle.BOT_GATE, false);
+        assertFalse(database.toggles.isEnabled(guild, GuildToggle.BOT_GATE));
         database.shutdown();
     }
     
