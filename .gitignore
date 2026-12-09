@@ -10,3 +10,6 @@ nb*.xml
 /nbproject/
 # Docker Composeに渡すトークンなど
 .env
+
+# 確認用の画像など
+artifacts/
